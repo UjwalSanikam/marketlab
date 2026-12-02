@@ -17,6 +17,7 @@ struct MarketObservation {
     std::optional<Price> mid_price;
     std::optional<Price> last_trade_price;
     Quantity last_trade_qty{0};
+    uint64_t source_update_id{0};
 };
 
 struct ExecutionReport {
@@ -34,6 +35,7 @@ struct ExecutionReport {
     Quantity quantity{0};
     Quantity remaining_quantity{0};
     std::string reason;
+    Quantity filled_quantity{0}; // Incremental fill, never cumulative order quantity
 };
 
 class IStrategyContext {
@@ -57,6 +59,7 @@ struct MarketMakerConfig {
     Quantity inventory_target{0};
     int64_t skew_per_lot{1};        // Price shift in ticks per unit inventory deviation
     SimTime quote_interval_ns{1000000000ULL}; // 1 second min requote interval
+    Quantity initial_inventory{0};
 };
 
 class InventoryAwareMarketMaker : public IStrategy {

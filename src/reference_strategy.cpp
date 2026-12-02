@@ -5,7 +5,7 @@
 namespace marketlab {
 
 void ReferenceStrategy::on_start(SimTime, IStrategyContext&) {
-    observed_inventory_ = 0;
+    observed_inventory_ = config_.initial_inventory;
     active_bid_id_ = std::nullopt;
     active_ask_id_ = std::nullopt;
     current_bid_price_ = 0;
@@ -140,9 +140,9 @@ void ReferenceStrategy::on_execution_report(SimTime, const ExecutionReport& repo
         case ExecutionReport::Type::Trade:
             ++total_trades_received_;
             if (report.side == Side::Buy) {
-                observed_inventory_ += report.quantity;
+                observed_inventory_ += report.filled_quantity > 0 ? report.filled_quantity : report.quantity;
             } else {
-                observed_inventory_ -= report.quantity;
+                observed_inventory_ -= report.filled_quantity > 0 ? report.filled_quantity : report.quantity;
             }
             if (report.remaining_quantity == 0) {
                 if (active_bid_id_ && *active_bid_id_ == report.order_id) {

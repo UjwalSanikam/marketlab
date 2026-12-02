@@ -9,6 +9,7 @@
 
 #include "types.hpp"
 #include "market_data_types.hpp"
+#include "checked_math.hpp"
 
 namespace marketlab {
 
@@ -30,28 +31,18 @@ public:
     // Apply REST depth snapshot
     void apply_snapshot(uint64_t last_update_id,
                         const std::vector<LevelUpdate>& bids,
-                        const std::vector<LevelUpdate>& asks) {
+                        const std::vector<LevelUpdate>& asks, bool synchronized = false) {
         bids_.clear();
         asks_.clear();
         total_bid_qty_ = 0;
         total_ask_qty_ = 0;
 
-        for (const auto& lvl : bids) {
-            if (lvl.quantity > 0) {
-                bids_[lvl.price] = lvl.quantity;
-                total_bid_qty_ += lvl.quantity;
-            }
-        }
-        for (const auto& lvl : asks) {
-            if (lvl.quantity > 0) {
-                asks_[lvl.price] = lvl.quantity;
-                total_ask_qty_ += lvl.quantity;
-            }
-        }
-
         last_update_id_ = last_update_id;
-        status_ = FeedStatus::Synchronizing;
+        status_ = synchronized ? FeedStatus::Valid : FeedStatus::Synchronizing;
         invalid_reason_.clear();
+        apply_levels(bids, asks);
+        std::string error;
+        if (!check_invariants(&error)) mark_invalid(error);
     }
 
     // Apply streaming depth update following Binance synchronization algorithm
@@ -59,6 +50,10 @@ public:
                             uint64_t final_update_id,
                             const std::vector<LevelUpdate>& bids,
                             const std::vector<LevelUpdate>& asks) {
+        if (first_update_id > final_update_id || last_update_id_ == UINT64_MAX) {
+            mark_invalid("Invalid or exhausted sequence range");
+            return false;
+        }
         if (status_ == FeedStatus::Uninitialized) {
             // Cannot apply depth updates without an initial snapshot
             return false;
@@ -77,6 +72,8 @@ public:
                 last_update_id_ = final_update_id;
                 status_ = FeedStatus::Valid;
                 invalid_reason_.clear();
+                std::string error;
+                if (!check_invariants(&error)) { mark_invalid(error); return false; }
                 return true;
             } else if (first_update_id > last_update_id_ + 1) {
                 // Gap between snapshot and first update
@@ -98,6 +95,8 @@ public:
             if (first_update_id <= last_update_id_ + 1) {
                 apply_levels(bids, asks);
                 last_update_id_ = final_update_id;
+                std::string error;
+                if (!check_invariants(&error)) { mark_invalid(error); return false; }
                 return true;
             } else {
                 // Sequence gap!
@@ -125,7 +124,7 @@ public:
         auto bb = best_bid();
         auto ba = best_ask();
         if (bb && ba) {
-            return (*bb + *ba) / 2;
+            return *bb / 2 + *ba / 2 + (*bb % 2 + *ba % 2) / 2;
         }
         return std::nullopt;
     }
@@ -173,6 +172,12 @@ public:
 
 private:
     void apply_levels(const std::vector<LevelUpdate>& bids, const std::vector<LevelUpdate>& asks) {
+        for (const auto* side : {&bids, &asks}) {
+            for (const auto& level : *side) {
+                if (level.price <= 0 || level.quantity < 0)
+                    throw std::invalid_argument("Invalid reconstructed price level");
+            }
+        }
         for (const auto& lvl : bids) {
             auto it = bids_.find(lvl.price);
             if (lvl.quantity == 0) {
@@ -182,10 +187,14 @@ private:
                 }
             } else {
                 if (it != bids_.end()) {
-                    total_bid_qty_ += (lvl.quantity - it->second);
+                    auto total = CheckedMath::safe_add_quantity(total_bid_qty_ - it->second, lvl.quantity);
+                    if (!total) throw std::overflow_error("Bid depth overflow");
+                    total_bid_qty_ = *total;
                     it->second = lvl.quantity;
                 } else {
-                    total_bid_qty_ += lvl.quantity;
+                    auto total = CheckedMath::safe_add_quantity(total_bid_qty_, lvl.quantity);
+                    if (!total) throw std::overflow_error("Bid depth overflow");
+                    total_bid_qty_ = *total;
                     bids_[lvl.price] = lvl.quantity;
                 }
             }
@@ -200,10 +209,14 @@ private:
                 }
             } else {
                 if (it != asks_.end()) {
-                    total_ask_qty_ += (lvl.quantity - it->second);
+                    auto total = CheckedMath::safe_add_quantity(total_ask_qty_ - it->second, lvl.quantity);
+                    if (!total) throw std::overflow_error("Ask depth overflow");
+                    total_ask_qty_ = *total;
                     it->second = lvl.quantity;
                 } else {
-                    total_ask_qty_ += lvl.quantity;
+                    auto total = CheckedMath::safe_add_quantity(total_ask_qty_, lvl.quantity);
+                    if (!total) throw std::overflow_error("Ask depth overflow");
+                    total_ask_qty_ = *total;
                     asks_[lvl.price] = lvl.quantity;
                 }
             }

@@ -7,6 +7,7 @@
 #include <optional>
 #include <algorithm>
 #include <cstdint>
+#include <unordered_set>
 
 #include "types.hpp"
 #include "commands.hpp"
@@ -30,6 +31,7 @@ struct PassiveOrder {
     Quantity remaining_qty{0};
     Quantity queue_ahead{0};
     SimTime arrival_time{0};
+    uint64_t admission_sequence{0};
 };
 
 struct ExecutionStats {
@@ -60,7 +62,7 @@ public:
           fee_config_(std::move(fee_config)),
           exec_model_(std::move(exec_model)) {
         // Fund external counterparty account with ample initial balances for double-entry settlement
-        ledger_.fund_account(EXTERNAL_MARKET_ACCOUNT, 100000000000LL, 1000000000LL);
+        ledger_.fund_account(EXTERNAL_MARKET_ACCOUNT, 1000000000000000000LL, 1000000000LL);
     }
 
     [[nodiscard]] const ExecutionStats& stats() const noexcept { return stats_; }
@@ -91,6 +93,7 @@ public:
                          std::vector<TradeSettlement>& out_settlements) {
         if (!book_.is_valid()) return;
         if (trade.quantity <= 0) return;
+        if (trade.trade_id != 0 && !public_trade_ids_.insert(trade.trade_id).second) return;
 
         Quantity remaining_trade_qty = trade.quantity;
 
@@ -106,12 +109,16 @@ public:
             // Price-time priority: higher price first, then earlier arrival time
             std::sort(candidates.begin(), candidates.end(), [](const PassiveOrder* a, const PassiveOrder* b) {
                 if (a->price != b->price) return a->price > b->price;
-                return a->arrival_time < b->arrival_time;
+                if (a->arrival_time != b->arrival_time) return a->arrival_time < b->arrival_time;
+                return a->admission_sequence < b->admission_sequence;
             });
 
+            Price queue_price = 0;
+            Quantity shared_depletion = 0;
             for (auto* order_ptr : candidates) {
-                if (remaining_trade_qty <= 0) break;
                 auto& order = *order_ptr;
+                if (queue_price != order.price) { queue_price = order.price; shared_depletion = 0; }
+                order.queue_ahead = std::max<Quantity>(0, order.queue_ahead - shared_depletion);
 
                 // If trade price is strictly lower than resting bid price, all queue ahead was crossed
                 if (trade.price < order.price) {
@@ -120,6 +127,7 @@ public:
                     Quantity deplete = std::min(remaining_trade_qty, order.queue_ahead);
                     order.queue_ahead -= deplete;
                     remaining_trade_qty -= deplete;
+                    shared_depletion += deplete;
                 }
 
                 // If queue ahead depleted, fill from remaining public trade quantity
@@ -143,12 +151,16 @@ public:
             // Price-time priority: lower price first, then earlier arrival time
             std::sort(candidates.begin(), candidates.end(), [](const PassiveOrder* a, const PassiveOrder* b) {
                 if (a->price != b->price) return a->price < b->price;
-                return a->arrival_time < b->arrival_time;
+                if (a->arrival_time != b->arrival_time) return a->arrival_time < b->arrival_time;
+                return a->admission_sequence < b->admission_sequence;
             });
 
+            Price queue_price = 0;
+            Quantity shared_depletion = 0;
             for (auto* order_ptr : candidates) {
-                if (remaining_trade_qty <= 0) break;
                 auto& order = *order_ptr;
+                if (queue_price != order.price) { queue_price = order.price; shared_depletion = 0; }
+                order.queue_ahead = std::max<Quantity>(0, order.queue_ahead - shared_depletion);
 
                 if (trade.price > order.price) {
                     order.queue_ahead = 0;
@@ -156,6 +168,7 @@ public:
                     Quantity deplete = std::min(remaining_trade_qty, order.queue_ahead);
                     order.queue_ahead -= deplete;
                     remaining_trade_qty -= deplete;
+                    shared_depletion += deplete;
                 }
 
                 if (order.queue_ahead == 0 && remaining_trade_qty > 0) {
@@ -329,9 +342,11 @@ public:
             is_aggressive = true;
         }
 
+        Quantity residual = cmd.quantity;
         if (is_aggressive) {
-            execute_aggressive_order(now, account_id, cmd, effective_price, out_reports, out_settlements);
-        } else {
+            residual = execute_aggressive_order(now, account_id, cmd, effective_price, out_reports, out_settlements);
+        }
+        if (residual > 0 && cmd.type == OrderType::Limit && cmd.tif == TimeInForce::GTC) {
             // Passive resting order
             Quantity visible_depth = 0;
             if (cmd.side == Side::Buy) {
@@ -351,8 +366,12 @@ public:
             Quantity q_ahead = exec_model_.calculate_initial_queue_ahead(visible_depth);
 
             active_orders_[cmd.order_id] = PassiveOrder{
-                cmd.order_id, account_id, cmd.side, cmd.price, cmd.quantity, cmd.quantity, q_ahead, now
+                cmd.order_id, account_id, cmd.side, cmd.price, cmd.quantity, residual, q_ahead, now, ++next_admission_id_
             };
+        } else if (residual > 0) {
+            ledger_.release_reservation_on_cancel(cmd.order_id, residual);
+            out_reports.push_back(ExecutionReport{ExecutionReport::Type::Canceled, now, cmd.order_id, cmd.side, cmd.price,
+                cmd.quantity, 0, cmd.type == OrderType::Market ? "MARKET_REMAINDER" : "IOC_REMAINDER"});
         }
 
         return true;
@@ -391,7 +410,7 @@ public:
     }
 
 private:
-    void execute_aggressive_order(SimTime now,
+    Quantity execute_aggressive_order(SimTime now,
                                   const AccountId& account_id,
                                   const NewOrderCommand& cmd,
                                   Price protection_price,
@@ -432,7 +451,7 @@ private:
                     account_id, EXTERNAL_MARKET_ACCOUNT, Side::Buy,
                     exec_price, trade_qty, notional, taker_fee, maker_fee
                 };
-                ledger_.settle_trade(settlement);
+                if (!ledger_.settle_trade(settlement)) throw std::runtime_error("Historical aggressive settlement failed");
                 out_settlements.push_back(settlement);
 
                 ++stats_.aggressive_fills;
@@ -443,17 +462,7 @@ private:
 
                 out_reports.push_back(ExecutionReport{
                     ExecutionReport::Type::Trade, now, cmd.order_id, Side::Buy, exec_price,
-                    cmd.quantity, remaining_qty, ""
-                });
-            }
-
-            // Unfilled remainder handling
-            if (remaining_qty > 0) {
-                // Release reservation for unfilled portion
-                ledger_.release_reservation_on_cancel(cmd.order_id, remaining_qty);
-                out_reports.push_back(ExecutionReport{
-                    ExecutionReport::Type::Canceled, now, cmd.order_id, Side::Buy, cmd.price,
-                    cmd.quantity, 0, (cmd.type == OrderType::Market) ? "MARKET_REMAINDER" : "IOC_REMAINDER"
+                    cmd.quantity, remaining_qty, "", trade_qty
                 });
             }
 
@@ -486,7 +495,7 @@ private:
                     account_id, EXTERNAL_MARKET_ACCOUNT, Side::Sell,
                     exec_price, trade_qty, notional, taker_fee, maker_fee
                 };
-                ledger_.settle_trade(settlement);
+                if (!ledger_.settle_trade(settlement)) throw std::runtime_error("Historical aggressive settlement failed");
                 out_settlements.push_back(settlement);
 
                 ++stats_.aggressive_fills;
@@ -497,18 +506,12 @@ private:
 
                 out_reports.push_back(ExecutionReport{
                     ExecutionReport::Type::Trade, now, cmd.order_id, Side::Sell, exec_price,
-                    cmd.quantity, remaining_qty, ""
+                    cmd.quantity, remaining_qty, "", trade_qty
                 });
             }
 
-            if (remaining_qty > 0) {
-                ledger_.release_reservation_on_cancel(cmd.order_id, remaining_qty);
-                out_reports.push_back(ExecutionReport{
-                    ExecutionReport::Type::Canceled, now, cmd.order_id, Side::Sell, cmd.price,
-                    cmd.quantity, 0, (cmd.type == OrderType::Market) ? "MARKET_REMAINDER" : "IOC_REMAINDER"
-                });
-            }
         }
+        return remaining_qty;
     }
 
     void execute_passive_fill(SimTime now,
@@ -530,7 +533,7 @@ private:
             (order.side == Side::Buy ? Side::Sell : Side::Buy), // Counterparty taker side
             trade_price, fill_qty, notional, taker_fee, maker_fee
         };
-        ledger_.settle_trade(settlement);
+        if (!ledger_.settle_trade(settlement)) throw std::runtime_error("Historical passive settlement failed");
         out_settlements.push_back(settlement);
 
         ++stats_.passive_fills;
@@ -541,7 +544,7 @@ private:
 
         out_reports.push_back(ExecutionReport{
             ExecutionReport::Type::Trade, now, order.order_id, order.side, trade_price,
-            order.original_qty, order.remaining_qty, ""
+            order.original_qty, order.remaining_qty, "", fill_qty
         });
     }
 
@@ -553,6 +556,8 @@ private:
     ExecutionStats stats_;
 
     uint64_t next_trade_id_{50000};
+    uint64_t next_admission_id_{0};
+    std::unordered_set<uint64_t> public_trade_ids_;
     std::unordered_map<OrderId, PassiveOrder> active_orders_;
     std::unordered_map<Price, Quantity> consumed_ask_liquidity_;
     std::unordered_map<Price, Quantity> consumed_bid_liquidity_;

@@ -39,8 +39,9 @@ struct AccountPosition {
     [[nodiscard]] std::optional<int64_t> calculate_unrealized_pnl(std::optional<Price> mark_price) const noexcept {
         if (inventory == 0) return 0;
         if (!mark_price) return std::nullopt;
-        int64_t current_val = *mark_price * inventory;
-        return current_val - total_cost;
+        auto current_val = CheckedMath::safe_mul_notional(*mark_price, inventory);
+        if (!current_val) return std::nullopt;
+        return *current_val - total_cost;
     }
 };
 

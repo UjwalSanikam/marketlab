@@ -43,6 +43,17 @@ public:
     [[nodiscard]] SimTime now() const noexcept { return current_time_; }
     [[nodiscard]] size_t pending_event_count() const noexcept { return queue_.size(); }
     [[nodiscard]] uint64_t total_events_processed() const noexcept { return events_processed_; }
+    struct PendingInfo { SimTime time; EventPriority priority; uint64_t sequence_id; };
+    [[nodiscard]] std::vector<PendingInfo> pending_events() const {
+        auto copy = queue_;
+        std::vector<PendingInfo> result;
+        while (!copy.empty()) {
+            const auto& event = copy.top();
+            result.push_back({event.time, event.priority, event.sequence_id});
+            copy.pop();
+        }
+        return result;
+    }
 
     // Schedule an event at virtual timestamp 'at_time'
     bool schedule(SimTime at_time, EventPriority priority, std::function<void(SimTime)> callback) {

@@ -107,6 +107,7 @@ public:
     bool export_manifest_binary(const std::string& path, const std::string& raw_input_hash) const;
 
 private:
+    bool initial_cost_marked_{false};
     void process_strategy_order_admission(NewOrderCommand cmd, Price protection_price);
     void process_strategy_cancel_admission(CancelOrderCommand cmd);
     void schedule_observation_delivery(SimTime time,

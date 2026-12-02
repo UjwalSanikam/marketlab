@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <sstream>
 #include <cstdint>
+#include <set>
 
 #include "types.hpp"
 #include "sim_types.hpp"
@@ -32,7 +33,7 @@ struct BacktestConfig {
     ReferenceStrategyConfig strategy_config;
     ExecutionModelConfig execution_model;
     AccountId strategy_account_id{"MM"};
-    int64_t strategy_starting_cash{10000000000LL};    // In quote cents (e.g. 100M USDT)
+    int64_t strategy_starting_cash{10000000000LL};    // Integer price-tick * quantity-lot units
     Quantity strategy_starting_inventory{100000};     // In lots (e.g. 1 BTC = 100k lots)
     SimTime run_horizon_ns{0};                       // 0 = all events
     std::vector<SimTime> markout_horizons{
@@ -40,6 +41,10 @@ struct BacktestConfig {
         1000000000ULL,  // 1s
         5000000000ULL   // 5s
     };
+    int64_t max_drawdown_limit{0}; // 0 disables the cancel-and-halt policy
+    SimTime branch_time_ns{0};
+    std::optional<SimTime> branch_order_entry_delay;
+    std::optional<Quantity> branch_max_inventory;
 };
 
 class BacktestEngine : public IStrategyContext {
@@ -108,11 +113,22 @@ private:
     OrderId next_order_id_{0};
     SeqNum next_cmd_seq_{0};
     size_t orders_submitted_{0};
+    size_t runtime_rejections_{0};
     Quantity total_order_qty_submitted_{0};
 
     int64_t init_system_cash_{0};
     Quantity init_system_inv_{0};
     int64_t starting_equity_{0};
+    bool initial_mark_recorded_{false};
+    bool has_run_{false};
+    bool risk_halted_{false};
+    std::optional<Price> last_valid_mark_;
+    SimTime last_market_data_time_{0};
+    std::set<OrderId> filled_orders_;
+    SimTime last_delivered_observation_time_{0};
+    uint64_t last_delivered_update_id_{0};
+    SimTime initial_order_entry_delay_{0};
+    std::map<OrderId, std::string> order_causes_;
 
     Quantity min_inventory_{0};
     Quantity max_inventory_{0};

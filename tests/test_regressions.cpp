@@ -261,6 +261,11 @@ bool test_cli_config_validation() {
 
     // Locate CLI binary
     std::vector<std::string> bin_candidates = {
+#ifdef MARKETLAB_CLI_PATH
+        MARKETLAB_CLI_PATH,
+#endif
+        "./build/marketlab",
+        "./marketlab",
         "marketlab.exe",
         "./marketlab.exe",
         ".\\marketlab.exe",
@@ -292,17 +297,23 @@ bool test_cli_config_validation() {
 
     auto run_cli = [&](std::string cfg_file) -> int {
         cfg_file = normalize_path(cfg_file);
-        std::string cmd = exe + " sim --config " + cfg_file + " > NUL 2>&1";
+        std::string cmd = "\"" + exe + "\" sim --config \"" + cfg_file + "\"";
+#ifdef _WIN32
+        cmd = "\"" + cmd + " > NUL 2>&1\"";
+#else
+        cmd += " > /dev/null 2>&1";
+#endif
         return std::system(cmd.c_str());
     };
 
     // 1. Reproduction: Non-JSON config must return non-zero exit code
-    std::string invalid_cfg = "scratch/review/invalid-config.json";
-    if (!std::ifstream(invalid_cfg).good()) {
-        invalid_cfg = "../scratch/review/invalid-config.json";
+    std::string invalid_cfg = "test_cli_invalid_config.json";
+    {
+        std::ofstream file(invalid_cfg, std::ios::binary);
+        file << "This is not JSON";
     }
-    REG_ASSERT(std::ifstream(invalid_cfg).good(), "Cannot find invalid-config.json");
     int rc_invalid = run_cli(invalid_cfg);
+    std::remove(invalid_cfg.c_str());
     REG_ASSERT(rc_invalid != 0, "sim with invalid-config.json must exit with non-zero code");
 
     // Helper to write temporary config and test CLI exit code

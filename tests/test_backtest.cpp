@@ -75,6 +75,7 @@ bool test_causality_zero_lookahead() {
     upd.final_update_id = 110;
     upd.bids.push_back(LevelUpdate{7000000, 100000});
     upd.asks.push_back(LevelUpdate{7000200, 100000});
+    upd.asks.push_back(LevelUpdate{6000200, 0});
     events.push_back(upd);
 
     engine.load_events(events);
@@ -292,6 +293,7 @@ bool test_markout_calculation() {
     upd1.final_update_id = 110;
     upd1.bids.push_back(LevelUpdate{6000400, 100000});
     upd1.asks.push_back(LevelUpdate{6000600, 100000});
+    upd1.asks.push_back(LevelUpdate{6000200, 0});
     events.push_back(upd1);
 
     // t=3.0s (1s post-fill): Price at 6000500 mid
@@ -433,6 +435,61 @@ bool test_deterministic_reproducibility() {
     return true;
 }
 
+bool test_shared_queue_depletion_and_order_remainders() {
+    ReconstructedOrderBook book;
+    book.apply_snapshot(10, {{100, 100}}, {{102, 5}});
+    book.apply_depth_update(11, 11, {}, {});
+    FeeConfig fees;
+    Ledger ledger(fees);
+    ledger.fund_account("STRAT", 100000, 100);
+    RiskEngine risk;
+    HistoricalExecutionAdapter adapter(book, ledger, risk, fees);
+    std::vector<ExecutionReport> reports;
+    std::vector<TradeSettlement> settlements;
+    for (auto id : {99ULL, 1ULL}) {
+        BT_TEST_ASSERT(adapter.submit_order(1, "STRAT", {id, id, Side::Buy, OrderType::Limit, 100, 10, TimeInForce::GTC}, 100, reports, settlements), "Resting admission");
+    }
+    reports.clear(); settlements.clear();
+    adapter.on_public_trade({2, 0, 1, 100, 50, Side::Sell}, reports, settlements);
+    BT_TEST_ASSERT(adapter.active_passive_orders().at(99).queue_ahead == 50, "First queue depleted");
+    BT_TEST_ASSERT(adapter.active_passive_orders().at(1).queue_ahead == 50, "Shared queue depleted once for both orders");
+    adapter.on_public_trade({3, 0, 2, 100, 65, Side::Sell}, reports, settlements);
+    BT_TEST_ASSERT(settlements.size() == 2, "Both orders fill after the shared external queue");
+    BT_TEST_ASSERT(settlements[0].maker_order_id == 99 && settlements[0].quantity == 10, "Admission FIFO wins over numeric ID");
+    BT_TEST_ASSERT(settlements[1].maker_order_id == 1 && settlements[1].quantity == 5, "Second order receives residual public volume");
+    reports.clear(); settlements.clear();
+    BT_TEST_ASSERT(adapter.submit_order(4, "STRAT", {3, 3, Side::Buy, OrderType::Limit, 99, 3, TimeInForce::IOC}, 99, reports, settlements), "IOC admission");
+    BT_TEST_ASSERT(!adapter.active_passive_orders().contains(3), "Non-crossing IOC must never rest");
+    BT_TEST_ASSERT(ledger.reservations().find(3) == ledger.reservations().end(), "IOC reservation released");
+    BT_TEST_ASSERT(adapter.submit_order(5, "STRAT", {4, 4, Side::Buy, OrderType::Limit, 102, 8, TimeInForce::GTC}, 102, reports, settlements), "Crossing GTC admission");
+    BT_TEST_ASSERT(adapter.active_passive_orders().at(4).remaining_qty == 3, "Crossing GTC residual rests");
+    BT_TEST_ASSERT(ledger.verify_all_invariants(1000000000000100000LL, 1000000100LL).ok, "Remainder reservations reconcile");
+    return true;
+}
+
+bool test_execution_model_overflow_and_names() {
+    ExecutionModelConfig model;
+    model.impact_model = AggressiveImpactModel::FixedSlippage;
+    model.fixed_slippage_ticks = 1;
+    bool overflow = false;
+    try { (void)model.apply_aggressive_impact(INT64_MAX, Side::Buy, 1); }
+    catch (const std::overflow_error&) { overflow = true; }
+    BT_TEST_ASSERT(overflow, "Impact must reject price overflow before filling");
+    model.impact_model = AggressiveImpactModel::LinearImpact;
+    model.impact_ticks_per_lot = INT64_MAX;
+    overflow = false;
+    try { (void)model.apply_aggressive_impact(100, Side::Buy, INT64_MAX); }
+    catch (const std::overflow_error&) { overflow = true; }
+    BT_TEST_ASSERT(overflow, "Linear impact must not narrow an overflowing intermediate");
+    bool rejected = false;
+    try { (void)parse_queue_model("CONSERVATVE"); } catch (const std::invalid_argument&) { rejected = true; }
+    BT_TEST_ASSERT(rejected, "Mistyped queue model must not silently fall back");
+    rejected = false;
+    try { (void)parse_impact_model("mystery"); } catch (const std::invalid_argument&) { rejected = true; }
+    BT_TEST_ASSERT(rejected, "Unknown impact model must fail explicitly");
+    return true;
+}
+
 int main() {
     std::cout << "=========================================================\n";
     std::cout << "  Running MarketLab Milestone 4 Backtest & Calibration Tests\n";
@@ -446,13 +503,15 @@ int main() {
     ok &= test_ledger_double_entry_conservation();
     ok &= test_calibration_holdout_isolation();
     ok &= test_deterministic_reproducibility();
+    ok &= test_shared_queue_depletion_and_order_remainders();
+    ok &= test_execution_model_overflow_and_names();
 
     if (!ok) {
         std::cerr << "\nOne or more Backtest & Calibration tests FAILED!\n";
         return 1;
     }
 
-    std::cout << "\nALL 7 BACKTEST & CALIBRATION TESTS PASSED!\n";
+    std::cout << "\nALL 9 BACKTEST & CALIBRATION TESTS PASSED!\n";
     std::cout << "=========================================================\n";
     return 0;
 }

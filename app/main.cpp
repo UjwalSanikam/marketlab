@@ -4,6 +4,15 @@
 #include <vector>
 #include <chrono>
 #include <iomanip>
+#include <charconv>
+#include <limits>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#include <sys/wait.h>
+#include <cerrno>
+#endif
 
 #include "marketlab/types.hpp"
 #include "marketlab/order_book.hpp"
@@ -25,6 +34,15 @@
 #include "marketlab/calibration_engine.hpp"
 
 using namespace marketlab;
+
+template<class Integer>
+Integer parse_cli_integer(const std::string& value) {
+    Integer result{};
+    auto parsed = std::from_chars(value.data(), value.data() + value.size(), result);
+    if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size())
+        throw std::invalid_argument("Invalid integer argument: " + value);
+    return result;
+}
 
 void print_help() {
     std::cout << "MarketLab CLI - Deterministic Matching Engine & Research Platform\n\n";
@@ -203,9 +221,9 @@ int run_generate(int argc, char* argv[]) {
     for (int i = 2; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--seed" && i + 1 < argc) {
-            config.seed = std::stoull(argv[++i]);
+            config.seed = parse_cli_integer<uint64_t>(argv[++i]);
         } else if (arg == "--count" && i + 1 < argc) {
-            config.count = std::stoull(argv[++i]);
+            config.count = parse_cli_integer<uint64_t>(argv[++i]);
         } else if (arg == "--output" && i + 1 < argc) {
             out_path = argv[++i];
         } else if (arg == "--anomalies") {
@@ -383,9 +401,9 @@ int run_test_differential(int argc, char* argv[]) {
     for (int i = 2; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--seed" && i + 1 < argc) {
-            seed = std::stoull(argv[++i]);
+            seed = parse_cli_integer<uint64_t>(argv[++i]);
         } else if (arg == "--count" && i + 1 < argc) {
-            count = std::stoull(argv[++i]);
+            count = parse_cli_integer<uint64_t>(argv[++i]);
         }
     }
 
@@ -875,33 +893,60 @@ int run_backtest(int argc, char* argv[]) {
             std::string sm = argv[++i];
             if (sm == "TAKER" || sm == "taker") cfg.strategy_config.mode = ReferenceStrategyMode::Taker;
             else if (sm == "MARKET_MAKER" || sm == "market_maker" || sm == "MM") cfg.strategy_config.mode = ReferenceStrategyMode::MarketMaker;
-            else cfg.strategy_config.mode = ReferenceStrategyMode::Hybrid;
+            else if (sm == "HYBRID" || sm == "hybrid") cfg.strategy_config.mode = ReferenceStrategyMode::Hybrid;
+            else throw std::invalid_argument("Unknown strategy mode: " + sm);
         } else if (arg == "--quote-size" && i + 1 < argc) {
-            cfg.strategy_config.quote_size = std::stoll(argv[++i]);
+            cfg.strategy_config.quote_size = parse_cli_integer<int64_t>(argv[++i]);
         } else if (arg == "--half-spread" && i + 1 < argc) {
-            cfg.strategy_config.half_spread = std::stoll(argv[++i]);
+            cfg.strategy_config.half_spread = parse_cli_integer<int64_t>(argv[++i]);
         } else if (arg == "--skew" && i + 1 < argc) {
-            cfg.strategy_config.skew_per_lot = std::stoll(argv[++i]);
+            cfg.strategy_config.skew_per_lot = parse_cli_integer<int64_t>(argv[++i]);
         } else if (arg == "--rebalance-threshold" && i + 1 < argc) {
-            cfg.strategy_config.rebalance_threshold = std::stoll(argv[++i]);
+            cfg.strategy_config.rebalance_threshold = parse_cli_integer<int64_t>(argv[++i]);
         } else if (arg == "--queue-model" && i + 1 < argc) {
             cfg.execution_model.queue_model = parse_queue_model(argv[++i]);
         } else if (arg == "--queue-pct" && i + 1 < argc) {
-            cfg.execution_model.queue_position_pct = std::stoi(argv[++i]);
+            cfg.execution_model.queue_position_pct = parse_cli_integer<int>(argv[++i]);
         } else if (arg == "--impact-model" && i + 1 < argc) {
             cfg.execution_model.impact_model = parse_impact_model(argv[++i]);
         } else if (arg == "--slippage-ticks" && i + 1 < argc) {
-            cfg.execution_model.fixed_slippage_ticks = std::stoll(argv[++i]);
+            cfg.execution_model.fixed_slippage_ticks = parse_cli_integer<int64_t>(argv[++i]);
         } else if (arg == "--impact-ticks" && i + 1 < argc) {
-            cfg.execution_model.impact_ticks_per_lot = std::stoll(argv[++i]);
+            cfg.execution_model.impact_ticks_per_lot = parse_cli_integer<int64_t>(argv[++i]);
         } else if (arg == "--maker-fee" && i + 1 < argc) {
-            cfg.fees.maker_fee_bps = std::stoll(argv[++i]);
+            cfg.fees.maker_fee_bps = parse_cli_integer<int64_t>(argv[++i]);
         } else if (arg == "--taker-fee" && i + 1 < argc) {
-            cfg.fees.taker_fee_bps = std::stoll(argv[++i]);
+            cfg.fees.taker_fee_bps = parse_cli_integer<int64_t>(argv[++i]);
         } else if (arg == "--starting-cash" && i + 1 < argc) {
-            cfg.strategy_starting_cash = std::stoll(argv[++i]);
+            cfg.strategy_starting_cash = parse_cli_integer<int64_t>(argv[++i]);
         } else if (arg == "--starting-inv" && i + 1 < argc) {
-            cfg.strategy_starting_inventory = std::stoll(argv[++i]);
+            cfg.strategy_starting_inventory = parse_cli_integer<int64_t>(argv[++i]);
+        } else if (arg == "--md-delay-ns" && i + 1 < argc) {
+            cfg.latencies.market_data_delay = parse_cli_integer<uint64_t>(argv[++i]);
+        } else if (arg == "--strategy-delay-ns" && i + 1 < argc) {
+            cfg.latencies.strategy_delay = parse_cli_integer<uint64_t>(argv[++i]);
+        } else if (arg == "--oe-delay-ns" && i + 1 < argc) {
+            cfg.latencies.order_entry_delay = parse_cli_integer<uint64_t>(argv[++i]);
+        } else if (arg == "--er-delay-ns" && i + 1 < argc) {
+            cfg.latencies.execution_report_delay = parse_cli_integer<uint64_t>(argv[++i]);
+        } else if (arg == "--horizon-ns" && i + 1 < argc) {
+            cfg.run_horizon_ns = parse_cli_integer<uint64_t>(argv[++i]);
+        } else if (arg == "--branch-at-ns" && i + 1 < argc) {
+            cfg.branch_time_ns = parse_cli_integer<uint64_t>(argv[++i]);
+        } else if (arg == "--branch-oe-delay-ns" && i + 1 < argc) {
+            cfg.branch_order_entry_delay = parse_cli_integer<uint64_t>(argv[++i]);
+        } else if (arg == "--branch-max-inventory" && i + 1 < argc) {
+            cfg.branch_max_inventory = parse_cli_integer<int64_t>(argv[++i]);
+        } else if (arg == "--max-data-age-ns" && i + 1 < argc) {
+            cfg.risk.max_data_age_ns = parse_cli_integer<uint64_t>(argv[++i]);
+        } else if (arg == "--max-inventory" && i + 1 < argc) {
+            cfg.risk.max_inventory = parse_cli_integer<int64_t>(argv[++i]);
+        } else if (arg == "--max-order-qty" && i + 1 < argc) {
+            cfg.risk.max_order_qty = parse_cli_integer<int64_t>(argv[++i]);
+        } else if (arg == "--max-order-notional" && i + 1 < argc) {
+            cfg.risk.max_order_notional = parse_cli_integer<int64_t>(argv[++i]);
+        } else if (arg == "--max-drawdown" && i + 1 < argc) {
+            cfg.max_drawdown_limit = parse_cli_integer<int64_t>(argv[++i]);
         } else if (arg == "--events-out" && i + 1 < argc) {
             events_out_path = argv[++i];
         } else if (arg == "--fills-out" && i + 1 < argc) {
@@ -915,7 +960,9 @@ int run_backtest(int argc, char* argv[]) {
         } else if (arg == "--verify") {
             verify = true;
         } else if (arg == "--help" || arg == "-h") {
-            std::cout << "Usage: marketlab backtest --input <normalized_stream> [options]\n";
+            std::cout << "Usage: marketlab backtest --input <normalized_stream> [options]\n"
+                      << "Timing: --md-delay-ns --strategy-delay-ns --oe-delay-ns --er-delay-ns --horizon-ns\n"
+                      << "Risk: --max-data-age-ns --max-inventory --max-order-qty --max-order-notional --max-drawdown\n";
             return 0;
         } else {
             std::cerr << "Unknown backtest argument: " << arg << "\n";
@@ -927,6 +974,16 @@ int run_backtest(int argc, char* argv[]) {
         std::cerr << "Error: --input <file> is required for backtest.\n";
         return 1;
     }
+    if (!config_path.empty()) throw std::invalid_argument("--config is unsupported; use explicit backtest options");
+    if (cfg.strategy_starting_cash < 0 || cfg.strategy_starting_inventory < 0 ||
+        cfg.strategy_config.quote_size < 0 || cfg.strategy_config.half_spread < 0 ||
+        cfg.fees.maker_fee_bps < 0 || cfg.fees.maker_fee_bps > 10000 ||
+        cfg.fees.taker_fee_bps < 0 || cfg.fees.taker_fee_bps > 10000 ||
+        cfg.execution_model.queue_position_pct < 0 || cfg.execution_model.queue_position_pct > 100 ||
+        cfg.execution_model.fixed_slippage_ticks < 0 || cfg.execution_model.impact_ticks_per_lot < 0 ||
+        cfg.risk.max_inventory < 0 || cfg.risk.max_order_qty <= 0 || cfg.risk.max_order_notional <= 0 ||
+        cfg.max_drawdown_limit < 0)
+        throw std::invalid_argument("Invalid negative balance, fee, execution model or risk configuration");
 
     std::ifstream ifs(input_path, std::ios::binary);
     if (!ifs.is_open()) {
@@ -1304,22 +1361,46 @@ int run_demo_hist() {
 }
 
 int run_capture(int argc, char* argv[]) {
-    std::string cmd = ".venv\\Scripts\\python.exe -m marketlab.capture";
-    std::ifstream venv_check(".venv\\Scripts\\python.exe");
-    if (!venv_check.is_open()) {
-        cmd = "python -m marketlab.capture";
+#ifdef _WIN32
+    std::string python = std::ifstream(".venv/Scripts/python.exe").good() ? ".venv\\Scripts\\python.exe" : "python";
+#else
+    std::string python = std::ifstream(".venv/bin/python").good() ? ".venv/bin/python" : "python3";
+#endif
+    std::vector<std::string> arguments{python, "-m", "marketlab.capture"};
+    for (int i = 2; i < argc; ++i) arguments.emplace_back(argv[i]);
+#ifdef _WIN32
+    // The Windows CRT joins argv into a command line; quote with its backslash rules.
+    for (auto& argument : arguments) {
+        std::string quoted = "\"";
+        size_t slashes = 0;
+        for (char ch : argument) {
+            if (ch == '\\') { ++slashes; continue; }
+            quoted.append(ch == '"' ? 2 * slashes + 1 : slashes, '\\');
+            quoted += ch;
+            slashes = 0;
+        }
+        quoted.append(2 * slashes, '\\');
+        argument = quoted + '"';
     }
-    venv_check.close();
-
-    for (int i = 2; i < argc; ++i) {
-        cmd += " ";
-        cmd += argv[i];
-    }
-    std::cout << "Starting market data capture: " << cmd << "\n";
-    return std::system(cmd.c_str());
+#endif
+    std::vector<const char*> pointers;
+    for (const auto& argument : arguments) pointers.push_back(argument.c_str());
+    pointers.push_back(nullptr);
+#ifdef _WIN32
+    auto status = _spawnvp(_P_WAIT, python.c_str(), pointers.data());
+    return status < 0 ? 1 : static_cast<int>(status);
+#else
+    pid_t child = fork();
+    if (child < 0) return 1;
+    if (child == 0) { execvp(python.c_str(), const_cast<char* const*>(pointers.data())); _exit(127); }
+    int status = 0;
+    while (waitpid(child, &status, 0) < 0) if (errno != EINTR) return 1;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+#endif
 }
 
 int main(int argc, char* argv[]) {
+    try {
     if (argc < 2) {
         print_help();
         return 1;
@@ -1355,6 +1436,10 @@ int main(int argc, char* argv[]) {
     } else {
         std::cerr << "Unknown subcommand: " << subcommand << "\n\n";
         print_help();
+        return 1;
+    }
+    } catch (const std::exception& error) {
+        std::cerr << "Error: " << error.what() << "\n";
         return 1;
     }
 }

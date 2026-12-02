@@ -2,14 +2,21 @@
 #include <algorithm>
 #include <iomanip>
 #include <sstream>
+#include <cmath>
+#include <stdexcept>
 
 namespace marketlab {
 
 CalibrationEngine::CalibrationEngine(CalibrationConfig config)
-    : config_(std::move(config)) {}
+    : config_(std::move(config)) {
+    if (!std::isfinite(config_.split_ratio) || config_.split_ratio <= 0 || config_.split_ratio >= 1)
+        throw std::invalid_argument("Calibration split must be finite and strictly between 0 and 1");
+}
 
 void CalibrationEngine::prepare_data(const std::vector<NormalizedEvent>& all_events) {
-    if (all_events.empty()) return;
+    calibration_events_.clear();
+    holdout_events_.clear();
+    if (all_events.empty()) throw std::invalid_argument("Calibration requires nonempty input");
 
     total_input_events_ = all_events.size();
     std::vector<NormalizedEvent> sorted_events = all_events;
@@ -21,13 +28,10 @@ void CalibrationEngine::prepare_data(const std::vector<NormalizedEvent>& all_eve
     SimTime t_end = get_event_time(sorted_events.back());
 
     if (t_end <= t_start) {
-        split_time_ = t_start;
-        calibration_events_ = sorted_events;
-        holdout_events_ = sorted_events;
-        return;
+        throw std::invalid_argument("Calibration needs distinct timestamps for disjoint periods");
     }
 
-    double ratio = std::clamp(config_.split_ratio, 0.05, 0.95);
+    double ratio = config_.split_ratio;
     split_time_ = t_start + static_cast<SimTime>((t_end - t_start) * ratio);
 
     calibration_events_.clear();
@@ -43,7 +47,7 @@ void CalibrationEngine::prepare_data(const std::vector<NormalizedEvent>& all_eve
             std::visit([&warm_book](const auto& e) {
                 using T = std::decay_t<decltype(e)>;
                 if constexpr (std::is_same_v<T, NormalizedSnapshot>) {
-                    warm_book.apply_snapshot(e.last_update_id, e.bids, e.asks);
+                    warm_book.apply_snapshot(e.last_update_id, e.bids, e.asks, e.synchronized);
                 } else if constexpr (std::is_same_v<T, NormalizedDepthUpdate>) {
                     warm_book.apply_depth_update(e.first_update_id, e.final_update_id, e.bids, e.asks);
                 } else if constexpr (std::is_same_v<T, NormalizedFeedStatus>) {
@@ -61,6 +65,7 @@ void CalibrationEngine::prepare_data(const std::vector<NormalizedEvent>& all_eve
         NormalizedSnapshot snap;
         snap.local_receipt_time_ns = split_time_;
         snap.last_update_id = warm_book.last_update_id();
+        snap.synchronized = true;
         for (const auto& [price, qty] : warm_book.bids()) {
             snap.bids.push_back(LevelUpdate{price, qty});
         }
@@ -109,6 +114,7 @@ CalibrationReport CalibrationEngine::run() {
         BacktestConfig b_cfg = config_.base_backtest_config;
         b_cfg.strategy_config = cand.strategy_config;
         b_cfg.execution_model = cand.execution_model;
+        b_cfg.run_horizon_ns = split_time_ > 0 ? split_time_ - 1 : 0;
 
         BacktestEngine engine(b_cfg);
         engine.load_events(calibration_events_);

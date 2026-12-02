@@ -23,11 +23,16 @@ const AccountPosition* Ledger::get_account(const AccountId& id) const noexcept {
 
 void Ledger::fund_account(const AccountId& id, int64_t cash, Quantity inventory, int64_t initial_cost_per_lot) {
     auto& pos = get_or_create_account(id);
-    pos.cash += cash;
-    pos.inventory += inventory;
-    if (inventory > 0 && initial_cost_per_lot > 0) {
-        pos.total_cost += (inventory * initial_cost_per_lot);
-    }
+    auto new_cash = CheckedMath::safe_add_quantity(pos.cash, cash);
+    auto new_inventory = CheckedMath::safe_add_quantity(pos.inventory, inventory);
+    auto cost = CheckedMath::safe_mul_notional(initial_cost_per_lot, inventory);
+    if (!new_cash || !new_inventory || !cost || !CheckedMath::safe_add_quantity(pos.total_cost, *cost) ||
+        !CheckedMath::safe_add_quantity(get_total_cash(), cash) ||
+        !CheckedMath::safe_add_quantity(get_total_inventory(), inventory))
+        throw std::invalid_argument("Invalid or overflowing account funding");
+    pos.cash = *new_cash;
+    pos.inventory = *new_inventory;
+    pos.total_cost += *cost;
 }
 
 bool Ledger::reserve_for_order(const AccountId& account_id,
@@ -116,6 +121,13 @@ bool Ledger::release_reservation_on_reject(OrderId order_id) {
 }
 
 bool Ledger::settle_trade(const TradeSettlement& settlement) {
+    auto expected_notional = CheckedMath::safe_mul_notional(settlement.price, settlement.quantity);
+    if (!expected_notional || settlement.price <= 0 || settlement.quantity <= 0 ||
+        *expected_notional != settlement.notional || settlement.maker_fee < 0 || settlement.taker_fee < 0 ||
+        settlement.maker_fee > settlement.notional || settlement.taker_fee > settlement.notional ||
+        settlement.maker_account_id == settlement.taker_account_id ||
+        settlement.maker_account_id == fee_config_.fee_account_id ||
+        settlement.taker_account_id == fee_config_.fee_account_id) return false;
     // 1. Idempotence check: each trade settlement applied exactly once
     if (settled_trade_ids_.find(settlement.trade_id) != settled_trade_ids_.end()) {
         return false; // Duplicate fill delivery rejected
@@ -139,6 +151,16 @@ bool Ledger::settle_trade(const TradeSettlement& settlement) {
     if (!buyer_new_inv) return false;
     auto buyer_new_cost = CheckedMath::safe_add_quantity(buyer.total_cost, *buyer_cash_deduct);
     if (!buyer_new_cost) return false;
+    if (buyer.cash < *buyer_cash_deduct || seller.inventory < settlement.quantity) return false;
+    auto seller_new_cash = CheckedMath::safe_add_quantity(seller.cash, settlement.notional - seller_fee);
+    auto fee_sum = CheckedMath::safe_add_quantity(buyer_fee, seller_fee);
+    if (!seller_new_cash || !fee_sum || !CheckedMath::safe_add_quantity(fee_acc.cash, *fee_sum) ||
+        !CheckedMath::safe_add_quantity(buyer.total_fees_paid, buyer_fee) ||
+        !CheckedMath::safe_add_quantity(seller.total_fees_paid, seller_fee)) return false;
+    int64_t cost_of_sold = seller.inventory > 0 ? static_cast<int64_t>(
+        (static_cast<__int128_t>(seller.total_cost) * settlement.quantity) / seller.inventory) : 0;
+    __int128_t realized = static_cast<__int128_t>(seller.realized_pnl) + settlement.notional - seller_fee - cost_of_sold;
+    if (realized < INT64_MIN || realized > INT64_MAX) return false;
 
     // 2. Adjust reservations
     // Buyer reservation release
@@ -191,12 +213,6 @@ bool Ledger::settle_trade(const TradeSettlement& settlement) {
     seller.total_fees_paid += seller_fee;
 
     // Documented integer proportional cost of sold inventory
-    int64_t cost_of_sold = 0;
-    if (seller.inventory > 0) {
-        cost_of_sold = static_cast<int64_t>(
-            (static_cast<__int128_t>(seller.total_cost) * settlement.quantity) / seller.inventory
-        );
-    }
     seller.total_cost = std::max<int64_t>(0, seller.total_cost - cost_of_sold);
 
     // Net Realized PnL: (net trade proceeds) - (proportional acquisition cost of sold units)

@@ -116,6 +116,7 @@ struct NormalizedSnapshot {
     uint64_t last_update_id{0};
     std::vector<LevelUpdate> bids;
     std::vector<LevelUpdate> asks;
+    bool synchronized{false}; // Explicit reconstructed checkpoint; REST snapshots remain false.
 };
 
 struct NormalizedDepthUpdate {

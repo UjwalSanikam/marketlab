@@ -464,7 +464,11 @@ SimulationEngine::SimulationEngine(SimulationConfig config)
       book_(config_.instrument),
       ledger_(config_.fees),
       risk_engine_(config_.risk),
-      strategy_(std::make_unique<InventoryAwareMarketMaker>(config_.strategy_config)) {
+      strategy_(std::make_unique<InventoryAwareMarketMaker>([&] {
+          auto settings = config_.strategy_config;
+          settings.initial_inventory = config_.strategy_starting_inventory;
+          return settings;
+      }())) {
 
     // Fund strategy account
     ledger_.fund_account(config_.strategy_account_id,
@@ -597,6 +601,13 @@ void SimulationEngine::emit_market_observation(SimTime time,
     scheduler_.schedule(time, EventPriority::MarketDataAuthoritative, [this, mid_price, last_trade_price, time](SimTime) {
         if (mid_price) {
             this->last_mark_price_ = mid_price;
+            if (!this->initial_cost_marked_) {
+                auto& account = this->ledger_.get_or_create_account(this->config_.strategy_account_id);
+                auto cost = CheckedMath::safe_mul_notional(*mid_price, account.inventory);
+                if (!cost) throw std::overflow_error("Initial inventory cost overflow");
+                account.total_cost = *cost;
+                this->initial_cost_marked_ = true;
+            }
         } else if (last_trade_price) {
             this->last_mark_price_ = last_trade_price;
         }

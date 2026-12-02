@@ -1,5 +1,7 @@
 #include "marketlab/market_data_normalizer.hpp"
 #include <sstream>
+#include <stdexcept>
+#include "marketlab/json_escape.hpp"
 
 namespace marketlab {
 
@@ -23,7 +25,7 @@ bool parse_levels(const JsonValue* arr, int price_scale, int qty_scale, std::vec
 
         auto p = DecimalParser::parse_decimal(p_str, price_scale);
         auto q = DecimalParser::parse_decimal(q_str, qty_scale);
-        if (!p || !q) return false;
+        if (!p || !q || *p <= 0 || *q < 0) return false;
 
         out.push_back(LevelUpdate{*p, *q});
     }
@@ -36,6 +38,8 @@ std::vector<NormalizedEvent> MarketDataNormalizer::normalize_stream(std::istream
     std::vector<NormalizedEvent> events;
     std::string line;
     size_t line_no = 0;
+    bool have_snapshot = false;
+    std::vector<NormalizedDepthUpdate> buffered_depth;
 
     while (std::getline(is, line)) {
         ++line_no;
@@ -46,6 +50,7 @@ std::vector<NormalizedEvent> MarketDataNormalizer::normalize_stream(std::istream
         auto parse_res = JsonParser::parse(line);
         if (!parse_res.ok || !parse_res.value.is_object()) {
             if (out_errors) out_errors->push_back("Line " + std::to_string(line_no) + ": Invalid JSON record");
+            events.push_back(NormalizedFeedStatus{events.empty() ? 0 : get_event_time(events.back()), FeedStatus::Invalid, "MALFORMED_RAW_RECORD"});
             continue;
         }
 
@@ -72,10 +77,19 @@ std::vector<NormalizedEvent> MarketDataNormalizer::normalize_stream(std::istream
             if (!parse_levels(payload->find("bids"), meta_.price_scale, meta_.qty_scale, bids) ||
                 !parse_levels(payload->find("asks"), meta_.price_scale, meta_.qty_scale, asks)) {
                 if (out_errors) out_errors->push_back("Line " + std::to_string(line_no) + ": Failed parsing snapshot price levels");
+                events.push_back(NormalizedFeedStatus{mono_ns, FeedStatus::Invalid, "MALFORMED_SNAPSHOT"});
                 continue;
             }
 
             events.push_back(NormalizedSnapshot{mono_ns, last_update_id, std::move(bids), std::move(asks)});
+            have_snapshot = true;
+            // Buffered deltas become usable only when the snapshot response is received.
+            for (auto& depth : buffered_depth) {
+                if (depth.final_update_id <= last_update_id) continue;
+                depth.local_receipt_time_ns = mono_ns;
+                events.push_back(std::move(depth));
+            }
+            buffered_depth.clear();
 
         } else if (rec_type == "STREAM_MESSAGE") {
             const auto* payload = root.find("payload");
@@ -101,10 +115,19 @@ std::vector<NormalizedEvent> MarketDataNormalizer::normalize_stream(std::istream
                 if (const auto* u2 = data->find("u")) if (auto val = u2->as_uint64()) final_u = *val;
 
                 std::vector<LevelUpdate> bids, asks;
-                parse_levels(data->find("b"), meta_.price_scale, meta_.qty_scale, bids);
-                parse_levels(data->find("a"), meta_.price_scale, meta_.qty_scale, asks);
-
-                events.push_back(NormalizedDepthUpdate{mono_ns, event_time_ms, first_u, final_u, std::move(bids), std::move(asks)});
+                if (!parse_levels(data->find("b"), meta_.price_scale, meta_.qty_scale, bids) ||
+                    !parse_levels(data->find("a"), meta_.price_scale, meta_.qty_scale, asks) || first_u > final_u) {
+                    events.push_back(NormalizedFeedStatus{mono_ns, FeedStatus::Invalid, "MALFORMED_DEPTH"});
+                    if (out_errors) out_errors->push_back("Malformed depth at line " + std::to_string(line_no));
+                    continue;
+                }
+                NormalizedDepthUpdate depth{mono_ns, event_time_ms, first_u, final_u, std::move(bids), std::move(asks)};
+                if (have_snapshot) events.push_back(std::move(depth));
+                else if (buffered_depth.size() < 10000) buffered_depth.push_back(std::move(depth));
+                else {
+                    buffered_depth.clear();
+                    events.push_back(NormalizedFeedStatus{mono_ns, FeedStatus::Invalid, "SNAPSHOT_BUFFER_OVERFLOW"});
+                }
 
             } else if (event_type == "trade") {
                 uint64_t trade_id = 0;
@@ -119,7 +142,7 @@ std::vector<NormalizedEvent> MarketDataNormalizer::normalize_stream(std::istream
 
                 auto p = DecimalParser::parse_decimal(p_str, meta_.price_scale);
                 auto q = DecimalParser::parse_decimal(q_str, meta_.qty_scale);
-                if (p && q) {
+                if (p && q && *p > 0 && *q > 0) {
                     Side taker_side = is_buyer_maker ? Side::Sell : Side::Buy;
                     events.push_back(NormalizedTrade{mono_ns, event_time_ms, trade_id, *p, *q, taker_side});
                 }
@@ -131,12 +154,16 @@ std::vector<NormalizedEvent> MarketDataNormalizer::normalize_stream(std::istream
                 if (const auto* r = p->find("reason")) reason = r->as_string();
             }
             events.push_back(NormalizedFeedStatus{mono_ns, FeedStatus::Invalid, reason});
+            have_snapshot = false;
+            buffered_depth.clear();
 
         } else if (rec_type == "CONNECTION_EVENT") {
             if (const auto* p = root.find("payload")) {
                 if (const auto* a = p->find("action")) {
                     if (a->as_string() == "DISCONNECTED") {
                         events.push_back(NormalizedFeedStatus{mono_ns, FeedStatus::Invalid, "DISCONNECTED"});
+                        have_snapshot = false;
+                        buffered_depth.clear();
                     }
                 }
             }
@@ -157,6 +184,7 @@ std::string MarketDataNormalizer::to_json(const NormalizedEvent& ev) {
             write_levels_json(ss, e.bids);
             ss << ",\"asks\":";
             write_levels_json(ss, e.asks);
+            if (e.synchronized) ss << ",\"synchronized\":true";
             ss << "}";
         } else if constexpr (std::is_same_v<T, NormalizedDepthUpdate>) {
             ss << "{\"type\":\"DEPTH_UPDATE\",\"time\":" << e.local_receipt_time_ns
@@ -178,7 +206,7 @@ std::string MarketDataNormalizer::to_json(const NormalizedEvent& ev) {
         } else if constexpr (std::is_same_v<T, NormalizedFeedStatus>) {
             ss << "{\"type\":\"FEED_STATUS\",\"time\":" << e.local_receipt_time_ns
                << ",\"status\":\"" << to_string(e.status) << "\""
-               << ",\"reason\":\"" << e.reason << "\"}";
+               << ",\"reason\":" << json_quote(e.reason) << "}";
         }
     }, ev);
     return ss.str();
@@ -198,6 +226,40 @@ std::optional<NormalizedEvent> MarketDataNormalizer::parse_normalized_line(const
         return std::nullopt;
     }
     std::string type = type_val->as_string();
+
+    auto invalid = [&](const std::string& message) -> std::optional<NormalizedEvent> {
+        if (out_err) *out_err = message;
+        return std::nullopt;
+    };
+    auto uint_field = [&](const char* name) {
+        const auto* value = root.find(name);
+        return value && value->as_uint64().has_value();
+    };
+    if (!uint_field("time")) return invalid("Missing or invalid time");
+    if (type == "SNAPSHOT" || type == "DEPTH_UPDATE") {
+        for (const char* name : {"bids", "asks"}) {
+            const auto* levels = root.find(name);
+            if (!levels || !levels->is_array()) return invalid("Missing levels");
+            for (const auto& row : levels->as_array()) {
+                if (!row.is_array() || row.as_array().size() != 2) return invalid("Invalid level");
+                auto p = row.as_array()[0].as_int64(), q = row.as_array()[1].as_int64();
+                if (!p || !q || *p <= 0 || *q < 0) return invalid("Invalid price or quantity");
+            }
+        }
+        if (type == "SNAPSHOT" && !uint_field("last_update_id")) return invalid("Missing update ID");
+        if (type == "DEPTH_UPDATE" && (!uint_field("U") || !uint_field("u") ||
+            *root.find("U")->as_uint64() > *root.find("u")->as_uint64())) return invalid("Invalid depth sequence range");
+    } else if (type == "PUBLIC_TRADE") {
+        const auto *p = root.find("price"), *q = root.find("qty"), *s = root.find("taker_side");
+        if (!uint_field("trade_id") || !p || !q || !s || !p->as_int64() || !q->as_int64() ||
+            *p->as_int64() <= 0 || *q->as_int64() <= 0 || !s->is_string() ||
+            (s->as_string() != "BUY" && s->as_string() != "SELL")) return invalid("Invalid public trade");
+    } else if (type == "FEED_STATUS") {
+        const auto* status = root.find("status");
+        if (!status || !status->is_string() || (status->as_string() != "VALID" &&
+            status->as_string() != "INVALID" && status->as_string() != "SYNCHRONIZING" &&
+            status->as_string() != "UNINITIALIZED")) return invalid("Invalid feed status");
+    }
 
     SimTime time = 0;
     if (const auto* t = root.find("time")) if (auto val = t->as_uint64()) time = *val;
@@ -220,7 +282,12 @@ std::optional<NormalizedEvent> MarketDataNormalizer::parse_normalized_line(const
         parse_raw_levels(root.find("bids"), bids);
         parse_raw_levels(root.find("asks"), asks);
 
-        return NormalizedSnapshot{time, last_update_id, std::move(bids), std::move(asks)};
+        bool synchronized = false;
+        if (const auto* flag = root.find("synchronized")) {
+            if (!flag->is_bool()) return invalid("synchronized must be a boolean");
+            synchronized = flag->as_bool();
+        }
+        return NormalizedSnapshot{time, last_update_id, std::move(bids), std::move(asks), synchronized};
 
     } else if (type == "DEPTH_UPDATE") {
         uint64_t ex_time = 0, first_u = 0, final_u = 0;
@@ -281,12 +348,16 @@ std::optional<NormalizedEvent> MarketDataNormalizer::parse_normalized_line(const
 std::vector<NormalizedEvent> MarketDataNormalizer::read_normalized_stream(std::istream& is) {
     std::vector<NormalizedEvent> events;
     std::string line;
+    size_t line_number = 0;
     while (std::getline(is, line)) {
+        ++line_number;
         if (line.empty()) continue;
         if (line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
-        auto ev = parse_normalized_line(line);
-        if (ev) events.push_back(std::move(*ev));
+        std::string error;
+        auto ev = parse_normalized_line(line, &error);
+        if (!ev) throw std::invalid_argument("Normalized input line " + std::to_string(line_number) + ": " + error);
+        events.push_back(std::move(*ev));
     }
     return events;
 }

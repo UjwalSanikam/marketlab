@@ -47,7 +47,11 @@ HistoricalReplayEngine::HistoricalReplayEngine(HistoricalReplayConfig config)
       ledger_(config_.fees),
       risk_engine_(config_.risk),
       execution_adapter_(book_, ledger_, risk_engine_, config_.fees, config_.execution_model),
-      strategy_(std::make_unique<InventoryAwareMarketMaker>(config_.strategy_config)) {
+      strategy_(std::make_unique<InventoryAwareMarketMaker>([&] {
+          auto settings = config_.strategy_config;
+          settings.initial_inventory = config_.strategy_starting_inventory;
+          return settings;
+      }())) {
 
     ledger_.fund_account(config_.strategy_account_id,
                          config_.strategy_starting_cash,
@@ -70,6 +74,11 @@ HistoricalReplaySummary HistoricalReplayEngine::run() {
         last_event_time_ = get_event_time(loaded_events_.back());
     }
 
+    if (strategy_) {
+        scheduler_.schedule(first_event_time_, EventPriority::MarketDataAuthoritative, [this](SimTime now) {
+            this->strategy_->on_start(now, *this);
+        });
+    }
     // Schedule all historical normalized events
     for (const auto& ev : loaded_events_) {
         SimTime t = get_event_time(ev);
@@ -78,7 +87,7 @@ HistoricalReplaySummary HistoricalReplayEngine::run() {
             using T = std::decay_t<decltype(e)>;
             if constexpr (std::is_same_v<T, NormalizedSnapshot>) {
                 scheduler_.schedule(t, EventPriority::MarketDataAuthoritative, [this, e, t](SimTime) {
-                    this->book_.apply_snapshot(e.last_update_id, e.bids, e.asks);
+                    this->book_.apply_snapshot(e.last_update_id, e.bids, e.asks, e.synchronized);
                     this->execution_adapter_.on_snapshot();
                     this->event_log_lines_.push_back(MarketDataNormalizer::to_json(e));
                     this->schedule_observation_delivery(t, this->book_.best_bid(), this->book_.best_ask(),
@@ -86,8 +95,8 @@ HistoricalReplaySummary HistoricalReplayEngine::run() {
                 });
             } else if constexpr (std::is_same_v<T, NormalizedDepthUpdate>) {
                 scheduler_.schedule(t, EventPriority::MarketDataAuthoritative, [this, e, t](SimTime) {
-                    this->book_.apply_depth_update(e.first_update_id, e.final_update_id, e.bids, e.asks);
-                    this->execution_adapter_.on_depth_update(e);
+                    if (this->book_.apply_depth_update(e.first_update_id, e.final_update_id, e.bids, e.asks))
+                        this->execution_adapter_.on_depth_update(e);
                     this->event_log_lines_.push_back(MarketDataNormalizer::to_json(e));
                     this->schedule_observation_delivery(t, this->book_.best_bid(), this->book_.best_ask(),
                                                         this->book_.mid_price(), std::nullopt, 0);
@@ -113,7 +122,7 @@ HistoricalReplaySummary HistoricalReplayEngine::run() {
                            << "\",\"id\":" << rpt.order_id
                            << ",\"side\":\"" << to_string(rpt.side)
                            << "\",\"price\":" << rpt.price
-                           << ",\"fill_qty\":" << (rpt.quantity - rpt.remaining_quantity)
+                           << ",\"fill_qty\":" << rpt.filled_quantity
                            << ",\"rem_qty\":" << rpt.remaining_quantity << "}";
                         this->fill_log_lines_.push_back(ss.str());
                     }
@@ -132,24 +141,12 @@ HistoricalReplaySummary HistoricalReplayEngine::run() {
         }, ev);
     }
 
-    // Notify strategy start at first event time
-    if (strategy_) {
-        scheduler_.schedule(first_event_time_, EventPriority::StrategyWakeup, [this](SimTime now) {
-            this->strategy_->on_start(now, *this);
-        });
-    }
-
     // Step virtual scheduler
     uint64_t events_processed = 0;
     TerminationReason term_reason = TerminationReason::AllEventsProcessed;
     SimTime max_horizon = config_.run_horizon_ns > 0 ? config_.run_horizon_ns : UINT64_MAX;
 
     while (scheduler_.pending_event_count() > 0) {
-        if (config_.run_horizon_ns > 0 && scheduler_.now() >= config_.run_horizon_ns) {
-            term_reason = TerminationReason::TimeHorizonReached;
-            break;
-        }
-
         bool stepped = scheduler_.step_one(max_horizon);
         if (!stepped) {
             term_reason = TerminationReason::TimeHorizonReached;
@@ -216,6 +213,14 @@ void HistoricalReplayEngine::schedule_observation_delivery(SimTime time,
     if (!del_opt) return;
     SimTime delivery_time = *del_opt;
 
+    if (!book_.is_valid()) best_bid = best_ask = mid_price = std::nullopt;
+    if (mid_price && !initial_cost_marked_) {
+        auto& account = ledger_.get_or_create_account(config_.strategy_account_id);
+        auto cost = CheckedMath::safe_mul_notional(*mid_price, account.inventory);
+        if (!cost) throw std::overflow_error("Initial inventory cost overflow");
+        account.total_cost = *cost;
+        initial_cost_marked_ = true;
+    }
     MarketObservation obs{time, best_bid, best_ask, mid_price, last_trade_price, last_trade_qty};
     scheduler_.schedule(delivery_time, EventPriority::MarketDataDelivery, [this, obs](SimTime t) {
         if (this->strategy_) {
@@ -239,8 +244,6 @@ void HistoricalReplayEngine::submit_order(Side side, OrderType type, Price price
     if (type == OrderType::Market && side == Side::Buy) {
         if (price > 0) {
             protection_price = price;
-        } else if (book_.best_ask().has_value()) {
-            protection_price = *book_.best_ask() + 500; // Protection cap
         } else {
             protection_price = 0;
         }

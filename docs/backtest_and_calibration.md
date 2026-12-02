@@ -85,10 +85,11 @@ When an aggressive order takes liquidity across visible book levels:
 ## 3. Metrics Definitions & Mathematical Formulations
 
 ### A. Financial Performance
-- **Gross P&L (ticks/cents)**:
+- **Gross P&L (integer tick-lot units)**:
   $$\text{Gross P\&L} = \text{Net P\&L} + \text{Total Fees Paid}$$
-- **Net P&L (ticks/cents)**:
-  $$\text{Net P\&L} = \text{Realized P\&L} + \text{Unrealized P\&L} - \text{Total Fees Paid}$$
+- **Net P&L (integer tick-lot units)**:
+  $$\text{Net P\&L} = \text{Ending Equity} - \text{Starting Equity} = \text{Realized P\&L} + \text{Unrealized P\&L}$$
+  Fees are already reflected in cash and cost basis. Starting inventory is valued at the first valid midpoint; it is not counted as trading profit. Ending equity uses the last valid midpoint and the report preserves final feed status.
 - **Starting & Ending Equity**:
   $$\text{Equity}(t) = \text{Cash}(t) + \text{Inventory}(t) \times \text{MidPrice}(t)$$
 - **Turnover**:
@@ -96,7 +97,7 @@ When an aggressive order takes liquidity across visible book levels:
 - **Quantity Fill Rate**:
   $$\text{Fill Rate}_{\text{Qty}} = \frac{\text{Filled Quantity}}{\text{Total Order Quantity Submitted}} \times 100\%$$
 - **Order Fill Rate**:
-  $$\text{Fill Rate}_{\text{Orders}} = \frac{\text{Total Trades Executed}}{\text{Total Orders Submitted}} \times 100\%$$
+  $$\text{Fill Rate}_{\text{Orders}} = \frac{\text{Distinct Orders With Fills}}{\text{Total Orders Submitted}} \times 100\%$$
 - **Max Drawdown**:
   $$\text{Drawdown}(t) = \text{Peak Equity}(t) - \text{Equity}(t)$$
   $$\text{Max Drawdown} = \max_{t} \text{Drawdown}(t)$$

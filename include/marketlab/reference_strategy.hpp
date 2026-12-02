@@ -33,6 +33,7 @@ struct ReferenceStrategyConfig {
     int64_t skew_per_lot{1};                // Reservation price shift per lot deviation
     Quantity rebalance_threshold{30000};    // Inventory deviation triggering aggressive rebalance
     SimTime quote_interval_ns{100000000ULL};// 100ms min requote interval
+    Quantity initial_inventory{0};
 };
 
 class ReferenceStrategy : public IStrategy {

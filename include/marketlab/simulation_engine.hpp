@@ -24,7 +24,7 @@ struct SimulationConfig {
     FeeConfig fees;
     LatencyConfig latencies;
     RiskLimits risk;
-    MarketMakerConfig strategy_config;
+    MarketMakerConfig strategy_config{5, 2, 100}; // Start quoting around the endowed 100-lot target.
 
     SimTime run_horizon_ns{10000000000ULL}; // 10 seconds default
     size_t max_events{500000};
@@ -134,6 +134,7 @@ public:
     [[nodiscard]] std::optional<Price> last_mark_price() const noexcept { return last_mark_price_; }
 
 private:
+    bool initial_cost_marked_{false};
     void process_order_admission(const AccountId& account_id,
                                  NewOrderCommand cmd,
                                  Price protection_price);

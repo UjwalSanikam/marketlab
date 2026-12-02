@@ -4,6 +4,8 @@
 #include <string_view>
 #include <cstdint>
 #include <algorithm>
+#include <limits>
+#include <stdexcept>
 
 #include "types.hpp"
 
@@ -24,10 +26,11 @@ enum class QueuePositionModel : uint8_t {
     return "UNKNOWN_QUEUE_MODEL";
 }
 
-[[nodiscard]] inline QueuePositionModel parse_queue_model(std::string_view s) noexcept {
+[[nodiscard]] inline QueuePositionModel parse_queue_model(std::string_view s) {
     if (s == "OPTIMISTIC" || s == "optimistic" || s == "front") return QueuePositionModel::Optimistic;
     if (s == "PROPORTIONAL" || s == "proportional" || s == "fractional" || s == "mid") return QueuePositionModel::Proportional;
-    return QueuePositionModel::Conservative;
+    if (s == "CONSERVATIVE" || s == "conservative" || s == "back") return QueuePositionModel::Conservative;
+    throw std::invalid_argument("Unknown queue model: " + std::string(s));
 }
 
 enum class AggressiveImpactModel : uint8_t {
@@ -45,10 +48,11 @@ enum class AggressiveImpactModel : uint8_t {
     return "UNKNOWN_IMPACT_MODEL";
 }
 
-[[nodiscard]] inline AggressiveImpactModel parse_impact_model(std::string_view s) noexcept {
+[[nodiscard]] inline AggressiveImpactModel parse_impact_model(std::string_view s) {
     if (s == "FIXED_SLIPPAGE" || s == "fixed_slippage" || s == "slippage") return AggressiveImpactModel::FixedSlippage;
     if (s == "LINEAR_IMPACT" || s == "linear_impact" || s == "linear") return AggressiveImpactModel::LinearImpact;
-    return AggressiveImpactModel::None;
+    if (s == "NONE" || s == "none") return AggressiveImpactModel::None;
+    throw std::invalid_argument("Unknown impact model: " + std::string(s));
 }
 
 struct ExecutionModelConfig {
@@ -74,22 +78,22 @@ struct ExecutionModelConfig {
         return visible_depth;
     }
 
-    [[nodiscard]] Price apply_aggressive_impact(Price base_price, Side side, Quantity fill_qty) const noexcept {
-        Price impact_ticks = 0;
+    [[nodiscard]] Price apply_aggressive_impact(Price base_price, Side side, Quantity fill_qty) const {
+        if (base_price <= 0 || fill_qty < 0 || fixed_slippage_ticks < 0 || impact_ticks_per_lot < 0)
+            throw std::invalid_argument("Negative or invalid execution model input");
+        __int128_t impact_ticks = 0;
         if (impact_model == AggressiveImpactModel::FixedSlippage) {
             impact_ticks = fixed_slippage_ticks;
         } else if (impact_model == AggressiveImpactModel::LinearImpact) {
             if (impact_ticks_per_lot > 0 && fill_qty > 0) {
                 // impact_ticks_per_lot is ticks per 100,000 lots (1 BTC)
-                impact_ticks = static_cast<Price>((static_cast<__int128_t>(fill_qty) * impact_ticks_per_lot) / 100000);
+                impact_ticks = (static_cast<__int128_t>(fill_qty) * impact_ticks_per_lot) / 100000;
             }
         }
 
-        if (side == Side::Buy) {
-            return base_price + impact_ticks;
-        } else {
-            return std::max<Price>(1, base_price - impact_ticks);
-        }
+        __int128_t execution_price = static_cast<__int128_t>(base_price) + (side == Side::Buy ? impact_ticks : -impact_ticks);
+        if (execution_price > std::numeric_limits<Price>::max()) throw std::overflow_error("Execution impact price overflow");
+        return static_cast<Price>(std::max<__int128_t>(1, execution_price));
     }
 };
 

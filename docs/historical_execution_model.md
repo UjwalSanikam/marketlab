@@ -23,8 +23,10 @@ Because Level 2 (L2) market data provides aggregated price-level depth rather th
   When a new exchange depth update arrives for price level $P$, `consumed_liquidity(P)` is reset, reflecting refreshed state from the exchange.
 - **Unfilled Remainder**:
   Any unfilled remainder of an aggressive IOC or Market order is immediately canceled with an `IOC_REMAINDER` or `MARKET_REMAINDER` report; reserved balances are released.
+  A GTC limit remainder rests with its reservation intact. Non-crossing IOC orders never rest.
 
 ### B. Passive Resting Orders (Limit Orders Posting Behind the Spread)
+- Orders at the same price share public queue depletion; that external volume is consumed once. Strategy orders compete for the remaining public volume in admission FIFO order, including equal-time admissions with non-monotonic order IDs. Repeated public trade IDs cannot fill twice.
 - **Queue-Ahead Initialization**:
   When a passive limit order is admitted at virtual timestamp $T$, the engine observes the total resting depth $D(P)$ already resting at price $P$ (less any previously consumed liquidity).
   The order's `queue_ahead` is initialized to $D(P)$:
