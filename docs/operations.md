@@ -39,7 +39,7 @@ $env:MARKETLAB_TEST_DSN = 'postgresql://marketlab:marketlab@localhost:5432/marke
 python -m pytest tests/python/test_postgres.py -q
 ```
 
-GitHub Actions defines correctness, Linux sanitizers and service jobs. These jobs are configured in the repository; their remote execution was not triggered as part of local development.
+GitHub Actions defines correctness, Linux sanitizers and service jobs that run on pushes and pull requests. Check [the repository's Actions page](https://github.com/UjwalSanikam/marketlab/actions) for current remote results. The local verification evidence describes the checks run on this Windows machine and is separate from those workflow results.
 
 ### Native verification without Docker
 

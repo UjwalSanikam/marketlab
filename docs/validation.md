@@ -47,7 +47,7 @@ The offline demo verifies bitwise repeatability, recovery equality and projectio
 1. Docker image build and container-specific startup. Native application, Kafka, TimescaleDB, Prometheus and Grafana verification has passed.
 2. Linux-specific build and sanitizer job. Windows ASan/UBSan checks have passed.
 
-Docker and WSL are not installed on this machine. The repository includes CI jobs and local scripts for those remaining platform checks; they have not been represented as completed. Run `docker compose up --build -d --wait` and `python infra/verify_services.py` on a Docker-capable host, or use the native verification script with existing portable distributions.
+Docker and WSL are not installed on this machine, so these platform checks were not run locally. The repository's push/PR workflow runs them on GitHub; see [Actions](https://github.com/UjwalSanikam/marketlab/actions) for current remote results. Run `docker compose up --build -d --wait` and `python infra/verify_services.py` on a Docker-capable host, or use the native verification script with existing portable distributions.
 
 ## Deliberate implementation boundaries
 
