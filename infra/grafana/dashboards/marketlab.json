@@ -1,0 +1,13 @@
+{
+  "uid": "marketlab", "title": "MarketLab Research Operations", "schemaVersion": 41,
+  "version": 1, "refresh": "5s", "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {"id":1,"title":"Runs by status","type":"stat","gridPos":{"x":0,"y":0,"w":8,"h":5},"datasource":{"type":"prometheus","uid":"marketlab-prometheus"},"targets":[{"expr":"marketlab_runs","legendFormat":"{{status}}"}]},
+    {"id":2,"title":"Unpublished journal backlog","type":"timeseries","gridPos":{"x":8,"y":0,"w":8,"h":5},"datasource":{"type":"prometheus","uid":"marketlab-prometheus"},"targets":[{"expr":"marketlab_outbox_pending"}]},
+    {"id":3,"title":"Feed valid (1 = valid)","type":"stat","gridPos":{"x":16,"y":0,"w":8,"h":5},"datasource":{"type":"prometheus","uid":"marketlab-prometheus"},"targets":[{"expr":"marketlab_feed_valid","legendFormat":"{{run_id}}"}]},
+    {"id":4,"title":"Net P&L (tick-lot units)","type":"timeseries","gridPos":{"x":0,"y":5,"w":8,"h":8},"datasource":{"type":"prometheus","uid":"marketlab-prometheus"},"targets":[{"expr":"marketlab_net_pnl","legendFormat":"{{run_id}}"}]},
+    {"id":5,"title":"Final inventory (lots)","type":"timeseries","gridPos":{"x":8,"y":5,"w":8,"h":8},"datasource":{"type":"prometheus","uid":"marketlab-prometheus"},"targets":[{"expr":"marketlab_inventory","legendFormat":"{{run_id}}"}]},
+    {"id":6,"title":"Maximum drawdown","type":"timeseries","gridPos":{"x":16,"y":5,"w":8,"h":8},"datasource":{"type":"prometheus","uid":"marketlab-prometheus"},"targets":[{"expr":"marketlab_max_drawdown","legendFormat":"{{run_id}}"}]},
+    {"id":7,"title":"Durable projected research results","type":"table","gridPos":{"x":0,"y":13,"w":24,"h":8},"datasource":{"type":"postgres","uid":"marketlab-postgres"},"targets":[{"refId":"A","format":"table","rawSql":"SELECT run_id,net_pnl,inventory,max_drawdown,feed_status FROM run_metrics ORDER BY run_id LIMIT 100","rawQuery":true}]}
+  ]
+}

@@ -1,0 +1,98 @@
+name: marketlab
+services:
+  api:
+    build: .
+    image: marketlab:local
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["runs:/app/runs"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  kafka:
+    image: apache/kafka:4.2.1
+    hostname: kafka
+    ports: ["127.0.0.1:9092:9092"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,CONTROLLER://:29093,EXTERNAL://:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes: ["kafka:/var/lib/kafka/data"]
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:29092", "--list"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+    restart: unless-stopped
+  database:
+    image: timescale/timescaledb:2.32.1-pg17@sha256:2f5e6969faa5cd7f4b075d65f124e30dc50d456b7b807e5c1acd9d51ba7df51c
+    ports: ["127.0.0.1:5432:5432"]
+    environment:
+      POSTGRES_DB: marketlab
+      POSTGRES_USER: marketlab
+      POSTGRES_PASSWORD: marketlab
+      TIMESCALEDB_TELEMETRY: "off"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./infra/schema.sql:/docker-entrypoint-initdb.d/001-marketlab.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U marketlab -d marketlab"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  publisher:
+    image: marketlab:local
+    build: .
+    command: ["python", "-m", "marketlab.streaming", "publish"]
+    environment: {KAFKA_BOOTSTRAP: "kafka:29092"}
+    volumes: ["runs:/app/runs"]
+    depends_on:
+      api: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    restart: unless-stopped
+  consumer:
+    image: marketlab:local
+    build: .
+    command: ["python", "-m", "marketlab.streaming", "consume"]
+    environment:
+      KAFKA_BOOTSTRAP: kafka:29092
+      DATABASE_URL: postgresql://marketlab:marketlab@database:5432/marketlab
+    depends_on:
+      kafka: {condition: service_healthy}
+      database: {condition: service_healthy}
+    restart: unless-stopped
+  prometheus:
+    image: prom/prometheus:v3.7.3
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./infra/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    depends_on: [api]
+  grafana:
+    image: grafana/grafana:12.3.0
+    ports: ["127.0.0.1:3000:3000"]
+    environment: {GF_SECURITY_ADMIN_PASSWORD: marketlab}
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus, database]
+volumes:
+  runs:
+  kafka:
+  postgres:
+  prometheus:
+  grafana:
