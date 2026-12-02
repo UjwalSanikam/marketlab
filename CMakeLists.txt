@@ -1,7 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
-project(MarketLab VERSION 0.1.0 LANGUAGES CXX)
+project(MarketLab VERSION 0.2.0 LANGUAGES CXX)
 option(MARKETLAB_STATIC "Statically link executables" ${WIN32})
 option(MARKETLAB_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
+option(MARKETLAB_BUILD_PYTHON "Build the pybind11 strategy boundary" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -77,6 +78,15 @@ target_include_directories(marketlab_core PUBLIC
 )
 set_target_properties(marketlab_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+if(MARKETLAB_BUILD_PYTHON)
+    find_package(Python COMPONENTS Interpreter Development.Module REQUIRED)
+    execute_process(COMMAND "${Python_EXECUTABLE}" -m pybind11 --cmakedir
+        OUTPUT_VARIABLE PYBIND11_CMAKE_DIR OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    find_package(pybind11 3 CONFIG REQUIRED PATHS "${PYBIND11_CMAKE_DIR}")
+    pybind11_add_module(_native bindings/module.cpp)
+    target_link_libraries(_native PRIVATE marketlab_core)
+    set_target_properties(_native PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/python/marketlab")
+endif()
 
 # CLI application
 add_executable(marketlab app/main.cpp)

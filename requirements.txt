@@ -1,2 +1,1 @@
-websockets>=13.0
-requests>=2.31.0
+-e .[api,capture,streaming,export,dev]

@@ -33,3 +33,8 @@ Makefile
 *.log
 scratch/
 test_output/
+runs/
+*.egg-info/
+.pytest_cache/
+*.pyd
+*.so

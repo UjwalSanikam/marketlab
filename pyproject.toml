@@ -4,11 +4,24 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "marketlab"
-version = "0.1.0"
+version = "0.2.0"
 description = "Deterministic exchange simulator and trading research platform"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
+
+[project.optional-dependencies]
+capture = ["websockets>=13,<18"]
+api = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1"]
+streaming = ["confluent-kafka>=2.6,<3", "psycopg[binary]>=3.2,<4"]
+export = ["pyarrow>=18,<24"]
+dev = ["pytest>=8,<10", "httpx>=0.27,<1", "pybind11>=3,<4"]
+
+[project.scripts]
+marketlab-research = "marketlab.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests/python"]
 
 [tool.setuptools.packages.find]
 where = ["python"]

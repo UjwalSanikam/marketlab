@@ -1,0 +1,7 @@
+[
+  {"oe_delay_ns": 1000000, "queue_model": "CONSERVATIVE"},
+  {"oe_delay_ns": 10000000, "queue_model": "CONSERVATIVE"},
+  {"oe_delay_ns": 50000000, "queue_model": "CONSERVATIVE"},
+  {"oe_delay_ns": 10000000, "queue_model": "PROPORTIONAL", "queue_pct": 50},
+  {"oe_delay_ns": 10000000, "queue_model": "OPTIMISTIC"}
+]
