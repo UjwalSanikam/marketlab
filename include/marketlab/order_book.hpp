@@ -7,6 +7,7 @@
 #include <vector>
 #include <optional>
 #include <functional>
+#include <memory_resource>
 
 #include "types.hpp"
 #include "commands.hpp"
@@ -28,7 +29,8 @@ struct RestingOrder {
 struct PriceLevel {
     Price price{0};
     Quantity total_quantity{0};
-    std::list<RestingOrder> orders;
+    std::pmr::list<RestingOrder> orders;
+    explicit PriceLevel(std::pmr::memory_resource* resource = std::pmr::get_default_resource()) : orders(resource) {}
 };
 
 struct LevelInfo {
@@ -54,9 +56,15 @@ enum class StoredOrderStatus : uint8_t {
     Canceled = 3
 };
 
-class OrderBook {
+template<class Compare>
+using TreePriceLevels = std::map<Price, PriceLevel, Compare>;
+
+template<template<class> class Levels = TreePriceLevels>
+class BasicOrderBook {
 public:
-    explicit OrderBook(InstrumentConfig config = {}) : config_(std::move(config)) {}
+    explicit BasicOrderBook(InstrumentConfig config = {}) : config_(std::move(config)) {}
+    BasicOrderBook(const BasicOrderBook&) = delete; // Index iterators belong to their owning book.
+    BasicOrderBook& operator=(const BasicOrderBook&) = delete;
 
     // Process a command and append generated events to the output vector
     void process(const Command& cmd, std::vector<Event>& out_events);
@@ -86,15 +94,15 @@ public:
     [[nodiscard]] const InstrumentConfig& config() const noexcept { return config_; }
 
     // Direct access for testing/invariant checking
-    [[nodiscard]] const std::map<Price, PriceLevel, std::greater<Price>>& bids() const noexcept { return bids_; }
-    [[nodiscard]] const std::map<Price, PriceLevel, std::less<Price>>& asks() const noexcept { return asks_; }
+    [[nodiscard]] const Levels<std::greater<Price>>& bids() const noexcept { return bids_; }
+    [[nodiscard]] const Levels<std::less<Price>>& asks() const noexcept { return asks_; }
     [[nodiscard]] const std::unordered_map<OrderId, StoredOrderStatus>& order_history() const noexcept { return order_status_; }
 
 private:
     struct IndexEntry {
         Price price{0};
         Side side{Side::Buy};
-        std::list<RestingOrder>::iterator iter;
+        std::pmr::list<RestingOrder>::iterator iter;
     };
 
     void process_new_order(const NewOrderCommand& cmd, std::vector<Event>& out_events);
@@ -108,8 +116,8 @@ private:
     uint64_t next_event_id_{0};
 
     // Price levels
-    std::map<Price, PriceLevel, std::greater<Price>> bids_; // Highest bid first
-    std::map<Price, PriceLevel, std::less<Price>> asks_;    // Lowest ask first
+    Levels<std::greater<Price>> bids_; // Highest bid first
+    Levels<std::less<Price>> asks_;    // Lowest ask first
 
     Quantity total_bid_qty_{0};
     Quantity total_ask_qty_{0};
@@ -122,3 +130,11 @@ private:
 };
 
 } // namespace marketlab
+
+#include "order_book.tpp"
+#include "price_ladder.hpp"
+
+namespace marketlab {
+using OrderBook = BasicOrderBook<>;
+using LadderOrderBook = BasicOrderBook<FlatPriceLevels>;
+}

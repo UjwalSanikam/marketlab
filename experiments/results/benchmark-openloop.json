@@ -1,0 +1,529 @@
+{
+  "schema": "marketlab.benchmark.v1",
+  "seed": 42,
+  "revision": "fc782b7-dirty",
+  "compiler": "Clang 23.1.4 (https://github.com/llvm/llvm-project.git 7a941dfb2877a0b8cf30323fefa85ad019e0b0f5)",
+  "scope": "single-thread in-memory matching; no network or durability",
+  "workloads": [
+    {
+      "name": "dense",
+      "input_sha256": "e9c269c43b2669d44ba8178e27e9f2ccd8d2cd3b6de3dfd8a5b21721046cacfc",
+      "repeats": [
+        [
+          {
+            "engine": "map",
+            "commands": 50000,
+            "elapsed_ns": 49999400,
+            "commands_per_second": 1000010.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 300,
+            "service_p999_ns": 8400,
+            "latency_p99_ns": 22300,
+            "generator_lateness_p99_ns": 21400,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 0,
+            "output_sha256": "2793391866660f0c67d72874604d29524468a8b9dabce1416489be70899b85f7"
+          },
+          {
+            "engine": "ladder",
+            "commands": 50000,
+            "elapsed_ns": 50020500,
+            "commands_per_second": 999590,
+            "service_p50_ns": 100,
+            "service_p95_ns": 600,
+            "service_p99_ns": 2000,
+            "service_p999_ns": 9100,
+            "latency_p99_ns": 43600,
+            "generator_lateness_p99_ns": 42700,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 19342224,
+            "output_sha256": "2793391866660f0c67d72874604d29524468a8b9dabce1416489be70899b85f7"
+          }
+        ],
+        [
+          {
+            "engine": "ladder",
+            "commands": 50000,
+            "elapsed_ns": 49999500,
+            "commands_per_second": 1000010.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 600,
+            "service_p99_ns": 2000,
+            "service_p999_ns": 9000,
+            "latency_p99_ns": 25100,
+            "generator_lateness_p99_ns": 24300,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 19342224,
+            "output_sha256": "2793391866660f0c67d72874604d29524468a8b9dabce1416489be70899b85f7"
+          },
+          {
+            "engine": "map",
+            "commands": 50000,
+            "elapsed_ns": 49999300,
+            "commands_per_second": 1000010.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 300,
+            "service_p999_ns": 6900,
+            "latency_p99_ns": 20900,
+            "generator_lateness_p99_ns": 20000,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 0,
+            "output_sha256": "2793391866660f0c67d72874604d29524468a8b9dabce1416489be70899b85f7"
+          }
+        ],
+        [
+          {
+            "engine": "map",
+            "commands": 50000,
+            "elapsed_ns": 49999200,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 300,
+            "service_p999_ns": 5000,
+            "latency_p99_ns": 31600,
+            "generator_lateness_p99_ns": 30700,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 0,
+            "output_sha256": "2793391866660f0c67d72874604d29524468a8b9dabce1416489be70899b85f7"
+          },
+          {
+            "engine": "ladder",
+            "commands": 50000,
+            "elapsed_ns": 49999400,
+            "commands_per_second": 1000010.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 600,
+            "service_p99_ns": 2000,
+            "service_p999_ns": 8900,
+            "latency_p99_ns": 24900,
+            "generator_lateness_p99_ns": 24100,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 19342224,
+            "output_sha256": "2793391866660f0c67d72874604d29524468a8b9dabce1416489be70899b85f7"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "sparse",
+      "input_sha256": "314506c5fd28d4e975807da20594cc3c9e612e0124c3047adbd27edc904f8e47",
+      "repeats": [
+        [
+          {
+            "engine": "map",
+            "commands": 50000,
+            "elapsed_ns": 49999200,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 300,
+            "service_p999_ns": 9200,
+            "latency_p99_ns": 29500,
+            "generator_lateness_p99_ns": 28600,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 0,
+            "output_sha256": "3b2670f843df3ebdaf5093f42e4a638559ca353e24e5474bbe01724c41ac7479"
+          },
+          {
+            "engine": "ladder",
+            "commands": 50000,
+            "elapsed_ns": 49999900,
+            "commands_per_second": 1000000.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 700,
+            "service_p99_ns": 2000,
+            "service_p999_ns": 8800,
+            "latency_p99_ns": 52700,
+            "generator_lateness_p99_ns": 51800,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 19342224,
+            "output_sha256": "3b2670f843df3ebdaf5093f42e4a638559ca353e24e5474bbe01724c41ac7479"
+          }
+        ],
+        [
+          {
+            "engine": "ladder",
+            "commands": 50000,
+            "elapsed_ns": 50000000,
+            "commands_per_second": 1000000.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 700,
+            "service_p99_ns": 2000,
+            "service_p999_ns": 8800,
+            "latency_p99_ns": 66800,
+            "generator_lateness_p99_ns": 65800,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 19342224,
+            "output_sha256": "3b2670f843df3ebdaf5093f42e4a638559ca353e24e5474bbe01724c41ac7479"
+          },
+          {
+            "engine": "map",
+            "commands": 50000,
+            "elapsed_ns": 49999200,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 300,
+            "service_p999_ns": 11500,
+            "latency_p99_ns": 35300,
+            "generator_lateness_p99_ns": 34500,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 0,
+            "output_sha256": "3b2670f843df3ebdaf5093f42e4a638559ca353e24e5474bbe01724c41ac7479"
+          }
+        ],
+        [
+          {
+            "engine": "map",
+            "commands": 50000,
+            "elapsed_ns": 49999200,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 300,
+            "service_p99_ns": 300,
+            "service_p999_ns": 10100,
+            "latency_p99_ns": 50000,
+            "generator_lateness_p99_ns": 49100,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 0,
+            "output_sha256": "3b2670f843df3ebdaf5093f42e4a638559ca353e24e5474bbe01724c41ac7479"
+          },
+          {
+            "engine": "ladder",
+            "commands": 50000,
+            "elapsed_ns": 49999900,
+            "commands_per_second": 1000000.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 700,
+            "service_p99_ns": 2000,
+            "service_p999_ns": 9200,
+            "latency_p99_ns": 31500,
+            "generator_lateness_p99_ns": 30800,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 19342224,
+            "output_sha256": "3b2670f843df3ebdaf5093f42e4a638559ca353e24e5474bbe01724c41ac7479"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "deep",
+      "input_sha256": "90235409284803f6b25929b1d5dddabba0cd86aa7f7f0984db9d5dec5ccc9a93",
+      "repeats": [
+        [
+          {
+            "engine": "map",
+            "commands": 50000,
+            "elapsed_ns": 49999100,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 300,
+            "service_p999_ns": 8700,
+            "latency_p99_ns": 24400,
+            "generator_lateness_p99_ns": 23400,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 0,
+            "output_sha256": "563027f561b6e98f955a5bcd20362809bd9449dc140c6ec132f7dc96f6fe5b71"
+          },
+          {
+            "engine": "ladder",
+            "commands": 50000,
+            "elapsed_ns": 49999100,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 600,
+            "service_p99_ns": 1900,
+            "service_p999_ns": 8500,
+            "latency_p99_ns": 35200,
+            "generator_lateness_p99_ns": 34200,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 19342224,
+            "output_sha256": "563027f561b6e98f955a5bcd20362809bd9449dc140c6ec132f7dc96f6fe5b71"
+          }
+        ],
+        [
+          {
+            "engine": "ladder",
+            "commands": 50000,
+            "elapsed_ns": 49999100,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 600,
+            "service_p99_ns": 1900,
+            "service_p999_ns": 7900,
+            "latency_p99_ns": 33500,
+            "generator_lateness_p99_ns": 32800,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 19342224,
+            "output_sha256": "563027f561b6e98f955a5bcd20362809bd9449dc140c6ec132f7dc96f6fe5b71"
+          },
+          {
+            "engine": "map",
+            "commands": 50000,
+            "elapsed_ns": 49999100,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 300,
+            "service_p999_ns": 5000,
+            "latency_p99_ns": 28100,
+            "generator_lateness_p99_ns": 27400,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 0,
+            "output_sha256": "563027f561b6e98f955a5bcd20362809bd9449dc140c6ec132f7dc96f6fe5b71"
+          }
+        ],
+        [
+          {
+            "engine": "map",
+            "commands": 50000,
+            "elapsed_ns": 49999200,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 300,
+            "service_p999_ns": 9000,
+            "latency_p99_ns": 35600,
+            "generator_lateness_p99_ns": 34600,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 0,
+            "output_sha256": "563027f561b6e98f955a5bcd20362809bd9449dc140c6ec132f7dc96f6fe5b71"
+          },
+          {
+            "engine": "ladder",
+            "commands": 50000,
+            "elapsed_ns": 49999100,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 600,
+            "service_p99_ns": 1900,
+            "service_p999_ns": 8600,
+            "latency_p99_ns": 54000,
+            "generator_lateness_p99_ns": 53000,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 19342224,
+            "output_sha256": "563027f561b6e98f955a5bcd20362809bd9449dc140c6ec132f7dc96f6fe5b71"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "cancel_heavy",
+      "input_sha256": "a7ab60fbc2a6aa37bf4291ced2b9f0d299d139aa2ee365c5f17428b4d0d7a0e8",
+      "repeats": [
+        [
+          {
+            "engine": "map",
+            "commands": 50000,
+            "elapsed_ns": 49999100,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 300,
+            "service_p999_ns": 700,
+            "latency_p99_ns": 130400,
+            "generator_lateness_p99_ns": 129600,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 0,
+            "output_sha256": "28665cda43b0dc800f7ad6033d8f56f0448087a261234ed7fbf1c30e25c479f8"
+          },
+          {
+            "engine": "ladder",
+            "commands": 50000,
+            "elapsed_ns": 49999100,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 200,
+            "service_p999_ns": 500,
+            "latency_p99_ns": 21700,
+            "generator_lateness_p99_ns": 20700,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 19342224,
+            "output_sha256": "28665cda43b0dc800f7ad6033d8f56f0448087a261234ed7fbf1c30e25c479f8"
+          }
+        ],
+        [
+          {
+            "engine": "ladder",
+            "commands": 50000,
+            "elapsed_ns": 49999100,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 100,
+            "service_p99_ns": 200,
+            "service_p999_ns": 500,
+            "latency_p99_ns": 14900,
+            "generator_lateness_p99_ns": 14000,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 19342224,
+            "output_sha256": "28665cda43b0dc800f7ad6033d8f56f0448087a261234ed7fbf1c30e25c479f8"
+          },
+          {
+            "engine": "map",
+            "commands": 50000,
+            "elapsed_ns": 49999100,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 200,
+            "service_p999_ns": 500,
+            "latency_p99_ns": 34800,
+            "generator_lateness_p99_ns": 34400,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 0,
+            "output_sha256": "28665cda43b0dc800f7ad6033d8f56f0448087a261234ed7fbf1c30e25c479f8"
+          }
+        ],
+        [
+          {
+            "engine": "map",
+            "commands": 50000,
+            "elapsed_ns": 49999100,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 200,
+            "service_p999_ns": 500,
+            "latency_p99_ns": 19700,
+            "generator_lateness_p99_ns": 18700,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 0,
+            "output_sha256": "28665cda43b0dc800f7ad6033d8f56f0448087a261234ed7fbf1c30e25c479f8"
+          },
+          {
+            "engine": "ladder",
+            "commands": 50000,
+            "elapsed_ns": 49999100,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 300,
+            "service_p999_ns": 700,
+            "latency_p99_ns": 23900,
+            "generator_lateness_p99_ns": 22900,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 19342224,
+            "output_sha256": "28665cda43b0dc800f7ad6033d8f56f0448087a261234ed7fbf1c30e25c479f8"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "sweep_heavy",
+      "input_sha256": "1b9799246912a462a4330472a73ca0b8b658cf4b8d8f1ebab3acfcdad5d8c42e",
+      "repeats": [
+        [
+          {
+            "engine": "map",
+            "commands": 50000,
+            "elapsed_ns": 49999200,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 300,
+            "service_p999_ns": 500,
+            "latency_p99_ns": 14900,
+            "generator_lateness_p99_ns": 14000,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 0,
+            "output_sha256": "c658aba1493c7de46a8a742a622183ebc03248b8f1a95af1534bd4c931afe769"
+          },
+          {
+            "engine": "ladder",
+            "commands": 50000,
+            "elapsed_ns": 49999200,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 400,
+            "service_p99_ns": 500,
+            "service_p999_ns": 1800,
+            "latency_p99_ns": 327300,
+            "generator_lateness_p99_ns": 326400,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 19342224,
+            "output_sha256": "c658aba1493c7de46a8a742a622183ebc03248b8f1a95af1534bd4c931afe769"
+          }
+        ],
+        [
+          {
+            "engine": "ladder",
+            "commands": 50000,
+            "elapsed_ns": 50001300,
+            "commands_per_second": 999974,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 300,
+            "service_p999_ns": 700,
+            "latency_p99_ns": 345800,
+            "generator_lateness_p99_ns": 345800,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 19342224,
+            "output_sha256": "c658aba1493c7de46a8a742a622183ebc03248b8f1a95af1534bd4c931afe769"
+          },
+          {
+            "engine": "map",
+            "commands": 50000,
+            "elapsed_ns": 49999200,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 100,
+            "service_p99_ns": 200,
+            "service_p999_ns": 500,
+            "latency_p99_ns": 310700,
+            "generator_lateness_p99_ns": 310600,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 0,
+            "output_sha256": "c658aba1493c7de46a8a742a622183ebc03248b8f1a95af1534bd4c931afe769"
+          }
+        ],
+        [
+          {
+            "engine": "map",
+            "commands": 50000,
+            "elapsed_ns": 49999200,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 200,
+            "service_p999_ns": 400,
+            "latency_p99_ns": 310700,
+            "generator_lateness_p99_ns": 310600,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 0,
+            "output_sha256": "c658aba1493c7de46a8a742a622183ebc03248b8f1a95af1534bd4c931afe769"
+          },
+          {
+            "engine": "ladder",
+            "commands": 50000,
+            "elapsed_ns": 49999200,
+            "commands_per_second": 1000020.0,
+            "service_p50_ns": 100,
+            "service_p95_ns": 200,
+            "service_p99_ns": 300,
+            "service_p999_ns": 2700,
+            "latency_p99_ns": 48200,
+            "generator_lateness_p99_ns": 47300,
+            "offered_interval_ns": 1000,
+            "fixed_level_storage_bytes": 19342224,
+            "output_sha256": "c658aba1493c7de46a8a742a622183ebc03248b8f1a95af1534bd4c931afe769"
+          }
+        ]
+      ]
+    }
+  ],
+  "measured_on": "2026-12-02",
+  "binary_sha256": "defa84d007c58926a78dfa790fd8025bf4fa58a32e34a0be085500e7a46db024",
+  "environment": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 198 Stepping 2, GenuineIntel",
+    "logical_processors": 24,
+    "python": "3.13.14",
+    "warmup_commands": 2000,
+    "notes": "Unpinned desktop process; fixed storage excludes indexes, output vectors and general allocator overhead."
+  }
+}
