@@ -95,7 +95,7 @@ The reconstructed order book strictly adheres to the official Binance depth sync
 ```
 
 1. **State `UNINITIALIZED`**:
-   The engine starts in `UNINITIALIZED` state. WebSocket streaming updates are dropped or buffered until a REST snapshot is received.
+   The engine starts in `UNINITIALIZED` state. The collector receives WebSocket messages concurrently with its REST snapshot request. The raw-stream normalizer buffers up to 10,000 pre-snapshot depth updates. Once the snapshot arrives, it releases newer buffered depth at the snapshot's receipt time, so the reconstructed state becomes available no earlier than the snapshot response.
 2. **State `SYNCHRONIZING`**:
    Upon receipt of the REST snapshot, resting levels are populated, `last_update_id` is set, and status becomes `SYNCHRONIZING`.
    - Any depth update where $u \le \text{lastUpdateId}$ is dropped as stale.
@@ -110,16 +110,18 @@ The reconstructed order book strictly adheres to the official Binance depth sync
 4. **State `INVALID`**:
    All new strategy orders are rejected with `INVALID_FEED_STATE`. In-flight cancellations remain permitted.
 
+An explicitly synchronized snapshot synthesized from a valid reconstructed checkpoint, such as the calibration/holdout boundary, can restore valid state directly. Public REST snapshots are not marked synchronized and follow the bridge protocol above. Malformed levels fail validation; crossed books and sequence gaps invalidate the reconstructed feed. A later valid snapshot and bridge are needed for public-feed recovery.
+
 ---
 
 ## 4. Exact Integer Decimal Scaling (No Floating-Point)
 
 To ensure bitwise deterministic cross-platform replay and eliminate floating-point precision discrepancies, all prices and quantities are converted directly from raw string tokens to exact signed 64-bit integers:
 - **Price Scale**: 2 decimal places ($10^2$ multiplier).
-  $$\text{Price}(\text{ticks}) = \text{round\_down}(\text{price\_str} \times 100)$$
+  $$\text{Price}(\text{ticks}) = \text{price\_str} \times 100 \quad \text{when the result is an exact integer}$$
   *Example*: `"60000.50"` $\rightarrow$ `6000050` ticks.
 - **Quantity Scale**: 5 decimal places ($10^5$ multiplier).
-  $$\text{Quantity}(\text{lots}) = \text{round\_down}(\text{qty\_str} \times 100000)$$
+  $$\text{Quantity}(\text{lots}) = \text{qty\_str} \times 100000 \quad \text{when the result is an exact integer}$$
   *Example*: `"1.50000"` $\rightarrow$ `150000` lots.
 - **Sub-Tick / Sub-Lot Validation**:
   Any non-zero digits beyond target scale (e.g. `"60000.505"`) or non-numeric trailing garbage are rejected upfront.
@@ -129,7 +131,7 @@ To ensure bitwise deterministic cross-platform replay and eliminate floating-poi
 ## 5. Clock Semantics and Monotonic Ordering
 
 - **Local Receipt Time (`recv_mono_ns`)**:
-  Recorded using high-resolution monotonic clock (`time.monotonic_ns()`) immediately upon socket frame receipt. Local receipt time governs virtual replay scheduling and eliminates leap seconds or wall-clock skew.
+  Recorded using the monotonic clock (`time.monotonic_ns()`) when the collector creates the raw record after receiving and parsing a frame. This is an application-level receipt timestamp, not a network-interface timestamp. Normalized availability time governs virtual replay scheduling without depending on wall-clock adjustments; buffered depth becomes available at snapshot receipt time as described above.
 - **Exchange Event Time (`exchange_ts_ms`)**:
   Exchange timestamp in UTC milliseconds recorded in metadata for observational latency analysis.
 - **Virtual Replay Clock**:
@@ -142,6 +144,8 @@ To ensure bitwise deterministic cross-platform replay and eliminate floating-poi
 - **Collector Bounded Queue**:
   The Python collector uses an `asyncio.Queue` capped at `buffer_size=10000`.
 - **Overflow / Data Loss**:
-  If the downstream disk writer stalls and the buffer fills, the collector immediately emits a canonical `DATA_LOSS` record (`record_type: "DATA_LOSS"`, `reason: "BUFFER_OVERFLOW"`).
+  If the downstream disk writer stalls and the buffer fills, capture stops and queues an explicit `DATA_LOSS` record with `payload.reason: "BUFFER_OVERFLOW"` and the dropped capture sequence. The single writer drains records in order; disk failures propagate instead of silently succeeding.
 - **Disconnection Handling**:
   WebSocket disconnections trigger explicit `CONNECTION_EVENT` records. In replay, these events transition the reconstructed order book status to `INVALID`.
+- **Capture Limits**:
+  `--limit` counts received stream messages, excluding lifecycle and snapshot records. `--duration` limits collection; the first reached limit ends collection, while in-flight I/O and the writer's queue drain can extend shutdown time.

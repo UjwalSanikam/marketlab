@@ -136,11 +136,12 @@ $$T_{\text{split}} = T_{\text{start}} + \lfloor (T_{\text{end}} - T_{\text{start
 
 1. **Calibration Period (In-Sample)**:
    Includes events strictly where $T_{\text{event}} < T_{\text{split}}$.
+   Scheduled strategy, order and report events are also bounded by $T_{\text{split}} - 1$ ns.
 2. **Holdout Period (Out-of-Sample)**:
    - To prevent feed invalidation at $T_{\text{split}}$, the calibration engine replays in-sample events through a `ReconstructedOrderBook` up to $T_{\text{split}}$.
    - It captures the authoritative order book state at $T_{\text{split}}$ and synthesizes a `NormalizedSnapshot` at $T_{\text{split}}$.
-   - This snapshot is prepended to holdout events ($T_{\text{event}} \ge T_{\text{split}}$).
-   - Strategy accounts are reset to initial starting capital and zero inventory to ensure independent evaluation.
+   - This snapshot is marked `synchronized: true` because it comes from an already synchronized reconstructed book, and is prepended to holdout events ($T_{\text{event}} \ge T_{\text{split}}$). Public REST snapshots still require a bridging depth update.
+   - Strategy accounts are reset to the configured starting cash and starting inventory to ensure independent evaluation. Calibration positions, reservations and strategy state are not carried into holdout.
 
 ### B. Parameter Selection & Holdout Comparison
 1. All candidates in the parameter grid are evaluated on the calibration period and ranked by the chosen objective (`net_pnl`, `gross_pnl`, `fill_rate`, `min_drawdown`).

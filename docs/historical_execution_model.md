@@ -2,7 +2,7 @@
 
 ## 1. Overview and Design Philosophy
 
-MarketLab's historical replay engine evaluates strategy performance against real historical market data without execution leakage, lookahead bias, or unrealistic fill assumptions.
+MarketLab's historical replay engine estimates paper execution against recorded market data using explicit queue and impact assumptions, while keeping future observations unavailable to strategies.
 
 Because Level 2 (L2) market data provides aggregated price-level depth rather than individual order identifiers or full queue positions, any backtesting execution model must make explicit, documented assumptions. MarketLab adopts a **conservative baseline execution model** designed to avoid over-optimistic fill rates.
 
@@ -31,7 +31,7 @@ Because Level 2 (L2) market data provides aggregated price-level depth rather th
   When a passive limit order is admitted at virtual timestamp $T$, the engine observes the total resting depth $D(P)$ already resting at price $P$ (less any previously consumed liquidity).
   The order's `queue_ahead` is initialized to $D(P)$:
   $$\text{queue\_ahead} = D(P)$$
-  This assumes worst-case FIFO queue priority (our order joins the back of the queue).
+  This models joining behind the currently visible depth. Level-2 data cannot establish a real order's exact queue position or a guaranteed worst-case fill outcome.
 - **Queue Depletion via Public Trades**:
   When a public trade arrives:
   - For passive `BUY` orders ($P_{\text{order}} \ge P_{\text{trade}}$ and taker is `SELL`):
