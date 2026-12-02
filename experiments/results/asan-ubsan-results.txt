@@ -1,0 +1,193 @@
+Start testing: Dec 02 10:53 India Standard Time
+----------------------------------------------------------
+1/6 Testing: AllTests
+1/6 Test: AllTests
+Command: "D:/finance/scratch/sanitized/marketlab_tests.exe"
+Directory: D:/finance
+"AllTests" start time: Dec 02 10:53 India Standard Time
+Output:
+----------------------------------------------------------
+Running MarketLab Milestone 1 test suite...
+[PASS] test_fifo_same_price
+[PASS] test_better_price_priority
+[PASS] test_sweeps_and_empty_level_removal
+[PASS] test_partial_fill_then_cancel
+[PASS] test_empty_book_market_order
+[PASS] test_gtc_vs_ioc
+[PASS] test_duplicates_and_invalid_commands
+[PASS] test_differential_randomized (2000 commands, seed=42)
+[PASS] test_differential_randomized (2000 commands, seed=1337)
+[PASS] test_differential_randomized (2000 commands, seed=202611)
+
+ALL TESTS PASSED SUCCESSFULLY!
+<end of output>
+Test time =   0.53 sec
+----------------------------------------------------------
+Test Passed.
+"AllTests" end time: Dec 02 10:53 India Standard Time
+"AllTests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/6 Testing: RegressionTests
+2/6 Test: RegressionTests
+Command: "D:/finance/scratch/sanitized/marketlab_regressions.exe"
+Directory: D:/finance
+"RegressionTests" start time: Dec 02 10:53 India Standard Time
+Output:
+----------------------------------------------------------
+Running MarketLab Hardening Regression Suite...
+
+[RUN] test_overflow_hardening...
+[PASS] test_overflow_hardening
+[RUN] test_malformed_input_hardening...
+[PASS] test_malformed_input_hardening
+[RUN] test_boundary_quantities...
+[PASS] test_boundary_quantities
+[RUN] test_file_hash_parity_and_lf_bytes...
+[PASS] test_file_hash_parity_and_lf_bytes
+[RUN] test_cli_config_validation...
+[PASS] test_cli_config_validation
+
+ALL HARDENING REGRESSION TESTS PASSED SUCCESSFULLY!
+<end of output>
+Test time =   0.47 sec
+----------------------------------------------------------
+Test Passed.
+"RegressionTests" end time: Dec 02 10:53 India Standard Time
+"RegressionTests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/6 Testing: SimTests
+3/6 Test: SimTests
+Command: "D:/finance/scratch/sanitized/marketlab_sim_tests.exe"
+Directory: D:/finance
+"SimTests" start time: Dec 02 10:53 India Standard Time
+Output:
+----------------------------------------------------------
+Running MarketLab Milestone 2 Simulation & Accounting Tests...
+
+[RUN] test_scheduler_deterministic_tie_breaking...
+[PASS] test_scheduler_deterministic_tie_breaking
+[RUN] test_competing_orders_for_cash...
+[PASS] test_competing_orders_for_cash
+[RUN] test_no_short_selling...
+[PASS] test_no_short_selling
+[RUN] test_partial_fill_and_cancel_reservation...
+[PASS] test_partial_fill_and_cancel_reservation
+[RUN] test_cancel_ownership...
+[PASS] test_cancel_ownership
+[RUN] test_fees_and_conservation...
+[PASS] test_fees_and_conservation
+[RUN] test_hand_calculated_pnl...
+[PASS] test_hand_calculated_pnl
+[RUN] test_delayed_execution_reports...
+[PASS] test_delayed_execution_reports
+[RUN] test_simulation_reproducibility...
+[PASS] test_simulation_reproducibility
+[RUN] test_config_json_roundtrip...
+[PASS] test_config_json_roundtrip
+[RUN] test_synthetic_scenario_execution...
+[PASS] test_synthetic_scenario_execution (trades=2, strategy_trades=2, fees_collected=12)
+[RUN] regression_pending_buy_inventory_cap...
+[PASS] regression_pending_buy_inventory_cap
+[RUN] regression_self_trade_prevention_deep_book...
+[PASS] regression_self_trade_prevention_deep_book
+[RUN] regression_market_buy_protected_ioc_execution...
+[PASS] regression_market_buy_protected_ioc_execution
+[RUN] regression_simulation_causality...
+[PASS] regression_simulation_causality
+[RUN] regression_accounting_net_pnl_with_buy_fees...
+[PASS] regression_accounting_net_pnl_with_buy_fees
+[RUN] regression_expanded_ledger_invariants...
+[PASS] regression_expanded_ledger_invariants
+[RUN] regression_config_strict_validation...
+[PASS] regression_config_strict_validation
+
+ALL MILESTONE 2 SIMULATION TESTS PASSED SUCCESSFULLY!
+<end of output>
+Test time =   0.05 sec
+----------------------------------------------------------
+Test Passed.
+"SimTests" end time: Dec 02 10:53 India Standard Time
+"SimTests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+4/6 Testing: HistTests
+4/6 Test: HistTests
+Command: "D:/finance/scratch/sanitized/marketlab_hist_tests.exe"
+Directory: D:/finance
+"HistTests" start time: Dec 02 10:53 India Standard Time
+Output:
+----------------------------------------------------------
+=========================================================
+  Running MarketLab Milestone 3 Historical Test Suite
+=========================================================
+[RUN] test_exact_decimal_parsing...
+[RUN] test_bridge_protocol...
+[RUN] test_sequence_gap_detection...
+[RUN] test_feed_status_transitions...
+[RUN] test_reconstructed_book_levels...
+[RUN] test_top_of_book_tracking...
+[RUN] test_aggressive_liquidity_consumption...
+[RUN] test_restoring_consumed_liquidity...
+[RUN] test_reject_when_feed_invalid...
+[RUN] test_passive_queue_ahead_and_capping...
+[RUN] test_self_trade_prevention_historical...
+[RUN] test_double_entry_reconciliation...
+[RUN] test_replay_repeatability...
+=========================================================
+  ALL 13 HISTORICAL REPLAY TESTS PASSED SUCCESSFULLY!
+=========================================================
+<end of output>
+Test time =   0.04 sec
+----------------------------------------------------------
+Test Passed.
+"HistTests" end time: Dec 02 10:53 India Standard Time
+"HistTests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+5/6 Testing: BacktestTests
+5/6 Test: BacktestTests
+Command: "D:/finance/scratch/sanitized/marketlab_backtest_tests.exe"
+Directory: D:/finance
+"BacktestTests" start time: Dec 02 10:53 India Standard Time
+Output:
+----------------------------------------------------------
+=========================================================
+  Running MarketLab Milestone 4 Backtest & Calibration Tests
+=========================================================
+[RUN] test_causality_zero_lookahead...
+[RUN] test_queue_position_models...
+[RUN] test_aggressive_impact_and_slippage...
+[RUN] test_markout_calculation...
+[RUN] test_ledger_double_entry_conservation...
+[RUN] test_calibration_holdout_isolation...
+[RUN] test_deterministic_reproducibility...
+
+ALL 9 BACKTEST & CALIBRATION TESTS PASSED!
+=========================================================
+<end of output>
+Test time =   0.07 sec
+----------------------------------------------------------
+Test Passed.
+"BacktestTests" end time: Dec 02 10:53 India Standard Time
+"BacktestTests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+6/6 Testing: LadderTests
+6/6 Test: LadderTests
+Command: "D:/finance/scratch/sanitized/marketlab_ladder_tests.exe"
+Directory: D:/finance
+"LadderTests" start time: Dec 02 10:53 India Standard Time
+Output:
+----------------------------------------------------------
+Map, bitmap ladder and reference matcher agree on 60000 commands
+<end of output>
+Test time =  74.65 sec
+----------------------------------------------------------
+Test Passed.
+"LadderTests" end time: Dec 02 10:54 India Standard Time
+"LadderTests" time elapsed: 00:01:14
+----------------------------------------------------------
+
+End testing: Dec 02 10:54 India Standard Time

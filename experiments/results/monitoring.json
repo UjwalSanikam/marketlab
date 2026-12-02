@@ -1,0 +1,10 @@
+{
+  "schema": "marketlab.monitoring-verification.v1",
+  "dashboard_provisioned": true,
+  "prometheus_query": true,
+  "grafana_postgres_query": true,
+  "grafana_prometheus_query": true,
+  "grafana_version": "12.3.0",
+  "dashboard_panels": 7,
+  "all_processes_stopped": true
+}

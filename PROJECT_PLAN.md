@@ -1,6 +1,6 @@
 # MarketLab: deterministic trading systems and execution research
 
-Status: project blueprint; implementation has not started.
+Status (2026-12-02): the local runtime, research workflows, Python strategy boundary, control API, service definitions and performance study are implemented. Local correctness and recovery checks pass. Real native Kafka/TimescaleDB delivery and restart checks, live public-feed capture and Windows sanitizer checks pass. Container-specific and Linux checks remain pending on a suitable host. See [delivery evidence and limitations](docs/validation.md). The original blueprint below records the intended scope; implementation choices and boundaries are documented in the current README.
 
 ## Project thesis
 
